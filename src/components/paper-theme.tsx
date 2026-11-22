@@ -160,32 +160,51 @@ export function PaperThemeApplier() {
 
         // ② 再拉服务端配置校正（换设备改过的情况）
         let cancelled = false;
-        apiClient
-            .get<{ appearance?: Appearance }>("/api/settings")
-            .then((cfg) => {
-                if (cancelled) return;
-                /**
-                 * 只有当服务端**确实有值**时才覆盖缓存。
-                 * 否则：用户在本机选了米黄、还没保存成功，服务端仍是空 ⇒
-                 * 一刷新就被打回纸白，等于白选了。
-                 */
-                const sv = cfg?.appearance;
-                if (sv && (sv.paper || sv.mode || typeof sv.effects === "boolean")) {
-                    applyAppearance(sv);
+        let timer: ReturnType<typeof setTimeout> | null = null;
+
+        /**
+         * 【2026-11-22 修复】**失败要重试。**
+         *
+         * 病根：登录页也在 Providers 里，本组件挂载时就发过一次请求 —— 那时还没登录，
+         * 拿的是 401；登录成功后如果页面是**客户端跳转**（不重新挂载），这次失败就
+         * 再也没有第二次请求 ⇒ 外观一直是"没应用"的状态：
+         *   · 浅色下 `data-bg` 没贴上 ⇒ **树影整层不显示**（空空 11-22 报的现象）；
+         *   · 深色下同理（他当时说星星还在，是因为那次会话登录更早）。
+         * ⇒ 失败后重试三次（1.5s / 3s / 4.5s），把"登录那一刻的竞态"吃掉。
+         */
+        const load = (attempt = 0) => {
+            apiClient
+                .get<{ appearance?: Appearance }>("/api/settings")
+                .then((cfg) => {
+                    if (cancelled) return;
                     /**
-                     * 【2026-11-19】广播服务端真值：长按面板的滑条要跟它对齐
-                     * （否则另一台终端改过的档位，这台的面板还停在本地缓存的旧值，
-                     *  下次一动滑条就把旧值写回去 —— 跨终端"互相覆盖"的来源）。
+                     * 只有当服务端**确实有值**时才覆盖缓存。
+                     * 否则：用户在本机选了米黄、还没保存成功，服务端仍是空 ⇒
+                     * 一刷新就被打回纸白，等于白选了。
                      */
-                    window.dispatchEvent(new CustomEvent<Appearance>(APPEARANCE_SYNCED_EVENT, { detail: sv }));
-                }
-            })
-            .catch(() => {
-                /* 读不到就保持缓存/默认，不打扰用户 */
-            });
+                    const sv = cfg?.appearance;
+                    if (sv && (sv.paper || sv.mode || typeof sv.effects === "boolean")) {
+                        applyAppearance(sv);
+                        /**
+                         * 【2026-11-19】广播服务端真值：长按面板的滑条要跟它对齐
+                         * （否则另一台终端改过的档位，这台的面板还停在本地缓存的旧值，
+                         *  下次一动滑条就把旧值写回去 —— 跨终端"互相覆盖"的来源）。
+                         */
+                        window.dispatchEvent(new CustomEvent<Appearance>(APPEARANCE_SYNCED_EVENT, { detail: sv }));
+                    }
+                })
+                .catch(() => {
+                    /* 读不到就是没登录（登录页）或网络问题 ⇒ 保持现状，稍后重试 */
+                    if (!cancelled && attempt < 3) {
+                        timer = setTimeout(() => load(attempt + 1), 1500 * (attempt + 1));
+                    }
+                });
+        };
+        load();
 
         return () => {
             cancelled = true;
+            if (timer) clearTimeout(timer);
         };
     }, []);
 

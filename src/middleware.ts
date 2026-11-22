@@ -64,10 +64,17 @@ export const config = {
         /*
          * Match all request paths except for the ones starting with:
          * - api (API routes)
-         * - _next/static (static files)
-         * - _next/image (image optimization files)
-         * - favicon.ico (favicon file)
+         * - _next (static chunks / image optimizer)
+         * - favicon.ico
+         * - tree / icons / skills（public 下的静态素材目录）
+         * - **任何带扩展名的路径**（图片、字体、css、js…）
+         *
+         * 【2026-11-22 修复】原来只排除 `_next/static|_next/image|favicon.ico`，
+         * 于是 `public/tree/*.png`（树影素材）也被要求登录：
+         *   未登录/会话未生效时请求图片 ⇒ 307 跳登录页 ⇒ 图片拿到的是 HTML ⇒ 裂图
+         *   ⇒ 浅色模式下**整片树影消失**（空空 11-22 报的现象）。
+         * 静态素材不是数据，不该走鉴权；排除后既修裂图，也少一次无谓的 token 解析。
          */
-        "/((?!api|_next/static|_next/image|favicon.ico).*)",
+        "/((?!api|_next|favicon.ico|tree|icons|skills|.*\\..*).*)",
     ],
 };
