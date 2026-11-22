@@ -21,6 +21,7 @@ import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MIN_PAGE_SIZE } from "@/lib/constants
 import { LIST_ITEM_SCALARS } from "@/lib/constants/error-item-list-fields";
 import { collectSubtreeIds } from "@/lib/tag-path";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:error-items:list');
 
 export async function GET(req: Request) {
@@ -121,12 +122,7 @@ export async function GET(req: Request) {
     const pageSize = Math.min(cap, Math.max(MIN_PAGE_SIZE, parseInt(searchParams.get("pageSize") || String(DEFAULT_PAGE_SIZE), 10)));
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-            });
-        }
+                const user = await resolveDataUser(session);
 
         if (!user) {
             return unauthorized("Authentication required");

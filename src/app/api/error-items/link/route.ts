@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
-import { prisma } from "@/lib/prisma";
 import { badRequest, internalError, unauthorized } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
+import { resolveDataUser } from "@/lib/data-owner";
 import {
     planDissolve,
     planLink,
@@ -49,7 +49,7 @@ const logger = createLogger("api:error-items:link");
 export async function POST(request: Request) {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) return unauthorized("Authentication required");
-    const user = await prisma.user.findUnique({ where: { email: session.user.email } });
+    const user = await resolveDataUser(session);
     if (!user) return unauthorized("Authentication required");
 
     let body: unknown;

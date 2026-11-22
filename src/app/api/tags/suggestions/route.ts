@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
 import { createLogger } from "@/lib/logger";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:tags:suggestions');
 
 /**
@@ -32,10 +33,7 @@ export async function GET(req: Request) {
 
         let user;
         if (session?.user?.email) {
-            user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-                select: { id: true }
-            });
+            user = await resolveDataUser(session);
         }
 
         // 如果没有 session, 尝试默认用户? 还是只返回系统标签? 

@@ -24,6 +24,7 @@ import { prisma } from "@/lib/prisma";
 import { unauthorized, badRequest, internalError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger("api:error-items:batch-tags");
 
 /** 一次最多改多少道 —— 与批量删除同一个量级（前端多选上限也在这里对齐） */
@@ -38,7 +39,8 @@ const asIdArray = (v: unknown): string[] =>
 
 export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.id) return unauthorized("Authentication required");
+    const owner = await resolveDataUser(session);
+    if (!owner) return unauthorized("Authentication required");
 
     let body: unknown;
     try {
@@ -70,7 +72,7 @@ export async function POST(req: Request) {
         for (let i = 0; i < ids.length; i += CHUNK) {
             const chunk = ids.slice(i, i + CHUNK);
             const rows = await prisma.errorItem.findMany({
-                where: { id: { in: chunk }, userId: session.user.id, deletedAt: null },
+                where: { id: { in: chunk }, userId: owner.id, deletedAt: null },
                 select: { id: true },
             });
             ownedIds.push(...rows.map((r) => r.id));

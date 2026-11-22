@@ -25,6 +25,7 @@ import { NEW_ITEM_ATTENTION } from "@/lib/attention-level";
 import { rootOf, type LinkNode } from "@/lib/item-link";
 import { loadLinkNodes, resolveOwnedItem } from "@/lib/item-link-store";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:error-items');
 
 export async function POST(req: Request) {
@@ -135,9 +136,7 @@ export async function POST(req: Request) {
         // 查找用户
         let user;
         if (session?.user?.email) {
-            user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-            });
+            user = await resolveDataUser(session);
             logger.debug({ userId: user?.id, email: session.user.email }, 'User lookup result');
         } else {
             logger.warn('No session email found');

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
-import { prisma } from "@/lib/prisma";
 import { badRequest, internalError, unauthorized } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
+import { resolveDataUser } from "@/lib/data-owner";
 import {
     deleteInboxFiles,
     listInboxFiles,
@@ -26,7 +26,7 @@ const logger = createLogger("api:scan-inbox");
 async function currentUser() {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) return null;
-    return prisma.user.findUnique({ where: { email: session.user.email } });
+    return resolveDataUser(session);
 }
 
 export async function GET(req: Request) {

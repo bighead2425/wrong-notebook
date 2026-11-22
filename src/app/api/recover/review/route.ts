@@ -6,6 +6,7 @@ import { unauthorized, badRequest, createErrorResponse, ErrorCode } from "@/lib/
 import { createLogger } from "@/lib/logger";
 import { chatVision } from "@/lib/ai/text-chat";
 import { generateRecoverReviewPrompt } from "@/lib/ai/prompts";
+import { resolveDataUser } from "@/lib/data-owner";
 import {
     classifyRecoveryCode,
     resolveRecoveryLookup,
@@ -38,10 +39,7 @@ export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({ where: { email: session.user.email } });
-        }
+                const user = await resolveDataUser(session);
         if (!user) return unauthorized("Authentication required");
 
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;

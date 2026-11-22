@@ -17,6 +17,7 @@ import { createLogger } from '@/lib/logger';
 import { buildResolverIndex } from '@/lib/tag-resolve';
 import { normalizeTagName } from '@/lib/ai/tag-ref';
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:tags:pending');
 
 interface ResolvedLike {
@@ -34,10 +35,7 @@ export async function GET() {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const user = await prisma.user.findUnique({
-            where: { email: session.user.email },
-            select: { id: true },
-        });
+        const user = await resolveDataUser(session);
         if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
         /**

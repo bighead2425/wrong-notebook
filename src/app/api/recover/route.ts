@@ -8,6 +8,7 @@ import { chatVision } from "@/lib/ai/text-chat";
 import { generateRecoverAnalysisPrompt } from "@/lib/ai/prompts";
 import { getMistakeCategoryLabel } from "@/lib/mistake-category";
 import { subjectLabel } from "@/lib/notebook-fields";
+import { resolveDataUser } from "@/lib/data-owner";
 import {
     buildRecoverQuestionContext,
     parseRecoveryReading,
@@ -35,10 +36,7 @@ export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({ where: { email: session.user.email } });
-        }
+                const user = await resolveDataUser(session);
         if (!user) return unauthorized("Authentication required");
 
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;

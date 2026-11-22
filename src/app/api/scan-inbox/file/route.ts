@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
-import { prisma } from "@/lib/prisma";
 import { badRequest, notFound, unauthorized } from "@/lib/api-errors";
 import { readInboxFile, readInboxThumb, resolveSafeFilePath } from "@/lib/scan-inbox";
 import fs from "fs/promises";
 
+import { resolveDataUser } from "@/lib/data-owner";
 /**
  * GET /api/scan-inbox/file?name=xxx.jpg&dir=scan2recover&v=1728451234567[&thumb=1]
  *
@@ -19,7 +19,7 @@ import fs from "fs/promises";
 export async function GET(req: Request) {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) return unauthorized("Authentication required");
-    const user = await prisma.user.findUnique({ where: { email: session.user.email } });
+    const user = await resolveDataUser(session);
     if (!user) return unauthorized("Authentication required");
 
     const params = new URL(req.url).searchParams;

@@ -12,6 +12,7 @@ import {
 } from "@/lib/print-instance";
 import { nextInstanceNo, PRINT_JOB_STATUS } from "@/lib/print-job-state";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger("api:print-jobs");
 
 /**
@@ -51,7 +52,7 @@ export async function POST(req: Request) {
         const hasReplyPage = body?.hasReplyPage === true;
 
         const user = session?.user?.email
-            ? await prisma.user.findUnique({ where: { email: session.user.email } })
+            ? await resolveDataUser(session)
             : null;
 
         if (!user) {

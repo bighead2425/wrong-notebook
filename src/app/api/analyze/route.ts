@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { badRequest, internalError, createErrorResponse, ErrorCode } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:analyze');
 
 export async function POST(req: Request) {
@@ -60,10 +61,7 @@ export async function POST(req: Request) {
         if (session?.user?.email) {
             try {
                 // 获取用户信息
-                const user = await prisma.user.findUnique({
-                    where: { email: session.user.email },
-                    select: { educationStage: true, enrollmentYear: true, gradeTerm: true }
-                });
+                const user = await resolveDataUser(session);
 
                 if (user) {
                     /**

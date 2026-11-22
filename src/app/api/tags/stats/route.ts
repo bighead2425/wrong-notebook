@@ -6,6 +6,7 @@ import { internalError, unauthorized } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 import type { TagStats } from "@/types/api";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:tags:stats');
 
 export const dynamic = "force-dynamic";
@@ -32,10 +33,7 @@ export async function GET() {
     }
 
     try {
-        const user = await prisma.user.findUnique({
-            where: { email: session.user.email },
-            select: { id: true },
-        });
+        const user = await resolveDataUser(session);
         if (!user) {
             return unauthorized("Authentication required");
         }

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
-import { prisma } from "@/lib/prisma";
 import { badRequest, internalError, unauthorized } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 import { MAX_THUMB_BYTES, saveInboxThumb } from "@/lib/scan-inbox";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger("api:scan-inbox:thumb");
 
 /**
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
     try {
         const session = await getServerSession(authOptions);
         if (!session?.user?.email) return unauthorized("Authentication required");
-        const user = await prisma.user.findUnique({ where: { email: session.user.email } });
+        const user = await resolveDataUser(session);
         if (!user) return unauthorized("Authentication required");
 
         // 先看声明的大小：`formData()` 会把 body 整个读进内存，等读完再判就晚了

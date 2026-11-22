@@ -17,6 +17,7 @@ import { normalizeInsightMarkdown } from "@/lib/insight-note";
 import { takeSubjectMark } from "@/lib/insight-subject";
 import { getAppConfig } from "@/lib/config";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:insights:ai');
 
 /**
@@ -44,10 +45,7 @@ export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({ where: { email: session.user.email } });
-        }
+                const user = await resolveDataUser(session);
         if (!user) return unauthorized("Authentication required");
 
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;

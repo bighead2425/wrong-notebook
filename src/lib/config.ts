@@ -186,6 +186,14 @@ export interface AppConfig {
         /** 通用密码（永不改） */
         masterHash?: string;
     };
+    /**
+     * 【2026-11-22】数据主人（可选邮箱）。
+     *
+     * 单实例=一个孩子：**所有账号共享同一份数据**（见 `lib/data-owner.ts`）。
+     * 不填 ⇒ 自动取"最早创建的账号"（建档账号，历史数据都在它名下）。
+     * 填了 ⇒ 以它为准（换主人/迁移时用）。
+     */
+    dataOwnerEmail?: string;
 }
 
 // 旧版 OpenAI 配置格式（用于迁移检测）

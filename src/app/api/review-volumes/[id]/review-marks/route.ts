@@ -7,6 +7,7 @@ import { createLogger } from "@/lib/logger";
 // ⚠️ 读流水也走 `lib/review-events.ts`（唯一碰那张表的地方）
 import { listVolumeReviewMarks } from "@/lib/review-events";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:review-volumes:review-marks');
 
 /**
@@ -36,12 +37,7 @@ export async function GET(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-            });
-        }
+                const user = await resolveDataUser(session);
 
         if (!user) {
             return unauthorized("Authentication required");

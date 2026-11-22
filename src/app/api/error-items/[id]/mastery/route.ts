@@ -10,6 +10,7 @@ import { applyLinkOps, applyMastery, planMasteryChange } from "@/lib/item-link-s
 // 【2026-10-15】"已掌握 ⇒ 未掌握"要给回一档（规则在 level-settle.ts，纯函数）
 import { isPreMastered, planAfterUnmaster } from "@/lib/level-settle";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:error-items:mastery');
 
 export async function PATCH(
@@ -20,12 +21,7 @@ export async function PATCH(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-            });
-        }
+                const user = await resolveDataUser(session);
 
         if (!user) {
             return unauthorized("Authentication required");

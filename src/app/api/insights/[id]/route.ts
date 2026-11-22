@@ -8,6 +8,7 @@ import { writePhoto, setPhotoPrintIncluded } from "@/lib/insight-photo";
 // 【2026-10-19 如如】词头：正文第一行的归一化结果（主附积累的落库依据）
 import { headwordOfContent } from "@/lib/insight-headword";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:insights:id');
 
 /**
@@ -29,10 +30,7 @@ export async function PATCH(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({ where: { email: session.user.email } });
-        }
+                const user = await resolveDataUser(session);
         if (!user) return unauthorized("Authentication required");
 
         const existing = await prisma.insight.findUnique({ where: { id } });
@@ -138,10 +136,7 @@ export async function GET(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({ where: { email: session.user.email } });
-        }
+                const user = await resolveDataUser(session);
         if (!user) return unauthorized("Authentication required");
 
         const row = await prisma.insight.findUnique({
@@ -204,10 +199,7 @@ export async function DELETE(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({ where: { email: session.user.email } });
-        }
+                const user = await resolveDataUser(session);
         if (!user) return unauthorized("Authentication required");
 
         const existing = await prisma.insight.findUnique({ where: { id }, select: { userId: true } });

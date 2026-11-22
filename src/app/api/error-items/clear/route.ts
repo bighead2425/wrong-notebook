@@ -5,6 +5,7 @@ import { getServerSession } from "next-auth";
 import { badRequest, internalError, unauthorized } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:error-items:clear');
 
 /**
@@ -28,7 +29,8 @@ export async function DELETE(req: Request) {
         return unauthorized();
     }
 
-    const userId = (session.user as { id?: string }).id;
+    const owner = await resolveDataUser(session);
+    const userId = owner?.id;
     if (!userId) {
         return unauthorized("Authentication required");
     }

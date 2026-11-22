@@ -5,6 +5,7 @@ import { getServerSession } from "next-auth";
 import { unauthorized, forbidden, notFound, badRequest, conflict, internalError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:notebooks:id');
 
 /**
@@ -19,12 +20,7 @@ export async function GET(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-            });
-        }
+                const user = await resolveDataUser(session);
 
         if (!user) {
             return unauthorized("Authentication required");
@@ -70,12 +66,7 @@ export async function PUT(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-            });
-        }
+                const user = await resolveDataUser(session);
 
         if (!user) {
             return unauthorized("Authentication required");
@@ -168,12 +159,7 @@ export async function DELETE(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-            });
-        }
+                const user = await resolveDataUser(session);
 
         if (!user) {
             return unauthorized("Authentication required");

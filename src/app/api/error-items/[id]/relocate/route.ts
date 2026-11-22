@@ -19,6 +19,7 @@ import { createLogger } from "@/lib/logger";
 import { getAppConfig } from "@/lib/config";
 import { enqueueRelocate, relocateQueueState } from "@/lib/ai/relocate-service";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:error-items:relocate');
 
 /** 取当前用户 + 校验这道题归他 */
@@ -26,7 +27,7 @@ async function resolveItem(id: string) {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) return { error: 'unauthorized' as const };
 
-    const user = await prisma.user.findUnique({ where: { email: session.user.email } });
+    const user = await resolveDataUser(session);
     if (!user) return { error: 'unauthorized' as const };
 
     const item = await prisma.errorItem.findFirst({

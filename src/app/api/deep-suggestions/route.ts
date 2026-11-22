@@ -5,6 +5,7 @@ import { getServerSession } from "next-auth";
 import { unauthorized, badRequest, internalError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 import { normalizeReviewOutcomes } from "@/lib/review-outcomes";
+import { resolveDataUser } from "@/lib/data-owner";
 import {
     upgradeSuggestions,
     CABINET_DEFAULT_OPTIONS,
@@ -31,7 +32,7 @@ export async function GET() {
     try {
         let userId: string | null = null;
         if (session?.user?.email) {
-            const user = await prisma.user.findUnique({ where: { email: session.user.email } });
+            const user = await resolveDataUser(session);
             userId = user?.id ?? null;
         }
         if (!userId) return unauthorized("Authentication required");
@@ -145,7 +146,7 @@ export async function POST(req: Request) {
     try {
         let userId: string | null = null;
         if (session?.user?.email) {
-            const user = await prisma.user.findUnique({ where: { email: session.user.email } });
+            const user = await resolveDataUser(session);
             userId = user?.id ?? null;
         }
         if (!userId) return unauthorized("Authentication required");

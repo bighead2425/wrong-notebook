@@ -10,6 +10,7 @@ import { prisma } from '@/lib/prisma';
 import { authOptions } from '@/lib/auth';
 import { createLogger } from '@/lib/logger';
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:tags:pending:resolve');
 
 interface ResolvedLike {
@@ -27,10 +28,7 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const user = await prisma.user.findUnique({
-            where: { email: session.user.email },
-            select: { id: true },
-        });
+        const user = await resolveDataUser(session);
         if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
         const body = await req.json();

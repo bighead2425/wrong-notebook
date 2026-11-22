@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
 import { unauthorized, badRequest, internalError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 import { ensureErrorItemEmojiMarks } from "@/lib/emoji-mark-store";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:error-items:emoji-marks');
 
 /**
@@ -33,10 +33,7 @@ export async function POST(req: Request) {
             return badRequest("ids must be a non-empty array");
         }
 
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({ where: { email: session.user.email } });
-        }
+                const user = await resolveDataUser(session);
         if (!user) return unauthorized("Authentication required");
 
         const emojiMarks = await ensureErrorItemEmojiMarks(

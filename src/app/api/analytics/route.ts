@@ -7,6 +7,7 @@ import { unauthorized, internalError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 import { subjectLabel } from "@/lib/notebook-fields";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:analytics');
 
 export async function GET(req: Request) {
@@ -16,8 +17,13 @@ export async function GET(req: Request) {
         return unauthorized();
     }
 
-    // @ts-ignore
-    const userId = session.user.id;
+    /**
+     * 【2026-11-22】共享数据：统计/记录一律落在"数据主人"名下，
+     * 不再按"登录的人"分（单实例=一个孩子，见 lib/data-owner.ts）。
+     */
+    const owner = await resolveDataUser(session);
+    if (!owner) return unauthorized("Authentication required");
+    const userId = owner.id;
 
     try {
         /**

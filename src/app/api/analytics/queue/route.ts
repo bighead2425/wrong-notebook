@@ -10,6 +10,7 @@ import { earliestOpenDueKey, dueKeyFor, dueKeyFromHistory } from "@/lib/review-d
 import { countEventsByDay } from "@/lib/review-events";
 import { subjectLabel } from "@/lib/notebook-fields";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger("api:analytics:queue");
 
 /** 未来多少天的到期分布 */
@@ -32,7 +33,13 @@ const FORECAST_DAYS = 14;
 export async function GET() {
     const session = await getServerSession(authOptions);
     if (!session?.user) return unauthorized();
-    const userId = session.user.id;
+    /**
+     * 【2026-11-22】共享数据：统计/记录一律落在"数据主人"名下，
+     * 不再按"登录的人"分（单实例=一个孩子，见 lib/data-owner.ts）。
+     */
+    const owner = await resolveDataUser(session);
+    if (!owner) return unauthorized("Authentication required");
+    const userId = owner.id;
 
     try {
         const items = await prisma.errorItem.findMany({

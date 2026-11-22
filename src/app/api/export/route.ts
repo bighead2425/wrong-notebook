@@ -5,6 +5,7 @@ import { getServerSession } from "next-auth";
 import { unauthorized, internalError, forbidden } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:export');
 
 export async function GET(req: Request) {
@@ -14,9 +15,7 @@ export async function GET(req: Request) {
         return unauthorized("Not authenticated");
     }
 
-    const user = await prisma.user.findUnique({
-        where: { email: session.user.email },
-    });
+    const user = await resolveDataUser(session);
 
     if (!user) {
         return unauthorized("User not found");

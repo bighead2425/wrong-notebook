@@ -7,6 +7,7 @@ import { chatText, TextChatError } from "@/lib/ai/text-chat";
 import { buildNotebookMeta } from "@/lib/notebook-fields";
 import { createLogger } from "@/lib/logger";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:notebooks:analyze');
 
 const ANALYSIS_SYSTEM_PROMPT = `你是一位有经验的家庭学习辅导教练，擅长从孩子的错题记录里看出真实的薄弱环节。
@@ -40,10 +41,7 @@ export async function GET(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({ where: { email: session.user.email } });
-        }
+                const user = await resolveDataUser(session);
         if (!user) return unauthorized("Authentication required");
 
         const notebook = await prisma.notebook.findUnique({ where: { id } });
@@ -115,10 +113,7 @@ export async function POST(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({ where: { email: session.user.email } });
-        }
+                const user = await resolveDataUser(session);
         if (!user) return unauthorized("Authentication required");
 
         const notebook = await prisma.notebook.findUnique({ where: { id } });

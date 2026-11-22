@@ -44,6 +44,7 @@ import { isPreMastered, planAfterReview, planAfterUnmaster, shouldAutoMaster } f
 import type { LinkOp } from "@/lib/item-link";
 import { applyLinkOps, applyMastery, loadLinkView, planMasteryChange } from "@/lib/item-link-store";
 import { decorateTagPaths } from "@/lib/tag-path";
+import { resolveDataUser } from "@/lib/data-owner";
 import {
     canAutoRewrite,
     normalizeManageType,
@@ -61,12 +62,7 @@ export async function GET(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-            });
-        }
+                const user = await resolveDataUser(session);
 
         if (!user) {
             return unauthorized("Authentication required");
@@ -122,12 +118,7 @@ export async function PUT(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-            });
-        }
+                const user = await resolveDataUser(session);
 
         if (!user) {
             return unauthorized("Authentication required");
@@ -908,12 +899,7 @@ export async function PATCH(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-            });
-        }
+                const user = await resolveDataUser(session);
 
         if (!user) {
             return unauthorized("Authentication required");
@@ -970,12 +956,7 @@ export async function DELETE(
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-            });
-        }
+                const user = await resolveDataUser(session);
 
         if (!user) {
             return unauthorized("Authentication required");

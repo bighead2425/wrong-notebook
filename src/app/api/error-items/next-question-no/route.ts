@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
 import { unauthorized } from "@/lib/api-errors";
+import { resolveDataUser } from "@/lib/data-owner";
 import {
     subjectKeyToCode,
     subjectNameToCode,
@@ -26,9 +27,7 @@ export async function GET(req: Request) {
         return unauthorized("No user found in session");
     }
 
-    const user = await prisma.user.findUnique({
-        where: { email: session.user.email },
-    });
+    const user = await resolveDataUser(session);
     if (!user) {
         return unauthorized("No user found in DB");
     }

@@ -5,6 +5,7 @@ import { getServerSession } from "next-auth";
 import { unauthorized, badRequest, internalError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:error-items:mark-printed');
 
 /**
@@ -35,12 +36,7 @@ export async function POST(req: Request) {
         }
         const isReviewPrint = kind === "review";
 
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-            });
-        }
+                const user = await resolveDataUser(session);
 
         if (!user) {
             return unauthorized("Authentication required");

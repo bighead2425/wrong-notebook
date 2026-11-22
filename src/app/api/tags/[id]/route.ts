@@ -15,6 +15,7 @@ import { unauthorized, notFound, internalError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 import { decorateTagPaths, collectSubtreeIds } from "@/lib/tag-path";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:tags:id');
 
 export async function GET(
@@ -27,7 +28,7 @@ export async function GET(
         const session = await getServerSession(authOptions);
         if (!session?.user?.email) return unauthorized("Authentication required");
 
-        const user = await prisma.user.findUnique({ where: { email: session.user.email } });
+        const user = await resolveDataUser(session);
         if (!user) return unauthorized("Authentication required");
 
         const tag = await prisma.knowledgeTag.findUnique({

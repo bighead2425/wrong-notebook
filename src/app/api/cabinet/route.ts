@@ -8,6 +8,7 @@ import { ensureErrorItemEmojiMarks } from "@/lib/emoji-mark-store";
 import { maybeSettleDaily, normalizeTodayKey } from "@/lib/daily-settle";
 import { subjectLabel } from "@/lib/notebook-fields";
 import { normalizeManageType } from "@/lib/manage-type";
+import { resolveDataUser } from "@/lib/data-owner";
 import {
     buildCabinetTasks,
     CABINET_DEFAULT_OPTIONS,
@@ -37,10 +38,7 @@ export async function GET(req: Request) {
     try {
         let userId: string | null = null;
         if (session?.user?.email) {
-            const user = await prisma.user.findUnique({
-                where: { email: session.user.email },
-                select: { id: true },
-            });
+            const user = await resolveDataUser(session);
             userId = user?.id ?? null;
         }
         if (!userId) return unauthorized("Authentication required");

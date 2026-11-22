@@ -13,6 +13,7 @@ import { extractHeadword, headwordKey, headwordOfContent } from "@/lib/insight-h
 // 【2026-10-16】关联题的字段清单（唯一出处；默认不含题图）—— 见该文件头的性能说明
 import { LIST_ITEM_SCALARS } from "@/lib/constants/error-item-list-fields";
 
+import { resolveDataUser } from "@/lib/data-owner";
 const logger = createLogger('api:insights');
 
 /** 【2026-10-09】列表单次条数：默认给多少、最多给多少（只限单次，不限总量） */
@@ -49,10 +50,7 @@ export async function GET(req: Request) {
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({ where: { email: session.user.email } });
-        }
+                const user = await resolveDataUser(session);
         if (!user) return unauthorized("Authentication required");
 
         const { searchParams } = new URL(req.url);
@@ -269,10 +267,7 @@ export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
 
     try {
-        let user;
-        if (session?.user?.email) {
-            user = await prisma.user.findUnique({ where: { email: session.user.email } });
-        }
+                const user = await resolveDataUser(session);
         if (!user) return unauthorized("Authentication required");
 
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
