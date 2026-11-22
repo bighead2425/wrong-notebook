@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
         findUnique: vi.fn(),
         update: vi.fn(),
         delete: vi.fn(),
+        /** 【2026-11-22】删除守卫改成"不许删最后一个管理员" ⇒ 要数管理员数量 */
+        count: vi.fn(),
     },
     mockSession: {
         user: {
@@ -48,6 +50,8 @@ describe('/api/admin/users', () => {
         vi.clearAllMocks();
         // Reset session to admin by default
         vi.mocked(getServerSession).mockResolvedValue(mocks.mockSession);
+        /** 默认"家里不止一个管理员"，让不涉及数量守卫的用例不受影响 */
+        mocks.mockPrismaUser.count.mockResolvedValue(2);
     });
 
     describe('GET /api/admin/users', () => {
@@ -238,13 +242,20 @@ describe('/api/admin/users', () => {
             expect(data.message).toBe('Cannot delete your own account');
         });
 
-        it('应该阻止删除超级管理员', async () => {
-            const superAdmin = {
+        /**
+         * 【2026-11-22】旧断言钉的是"按邮箱写死禁删 admin@localhost"。
+         * 那条规则已被有意换掉：真正该护的是"不许删最后一个管理员"
+         * （写死邮箱反而挡住了正常清理空壳测试账号）。
+         * ⇒ 断言改成按数量判断；另起一条证明"还有别的管理员时可以删"。
+         */
+        it('应该阻止删除最后一个管理员', async () => {
+            const lastAdmin = {
                 id: 'super-admin-id',
                 email: 'admin@localhost',
                 role: 'admin',
             };
-            mocks.mockPrismaUser.findUnique.mockResolvedValue(superAdmin);
+            mocks.mockPrismaUser.findUnique.mockResolvedValue(lastAdmin);
+            mocks.mockPrismaUser.count.mockResolvedValue(1);
 
             // 使用另一个管理员身份
             vi.mocked(getServerSession).mockResolvedValue({
@@ -260,7 +271,32 @@ describe('/api/admin/users', () => {
 
             expect(response.status).toBe(400);
             const data = await response.json();
-            expect(data.message).toBe('Cannot delete super admin');
+            expect(data.message).toBe('Cannot delete the last admin');
+        });
+
+        it('还有其他管理员时，允许删除 admin@localhost（不再按邮箱写死）', async () => {
+            const superAdmin = {
+                id: 'super-admin-id',
+                email: 'admin@localhost',
+                role: 'admin',
+            };
+            mocks.mockPrismaUser.findUnique.mockResolvedValue(superAdmin);
+            mocks.mockPrismaUser.count.mockResolvedValue(2);
+            mocks.mockPrismaUser.delete.mockResolvedValue(superAdmin);
+
+            vi.mocked(getServerSession).mockResolvedValue({
+                user: { id: 'another-admin-id', email: 'admin2@example.com', role: 'admin' },
+                expires: '2025-12-31',
+            });
+
+            const request = new Request('http://localhost/api/admin/users/super-admin-id', {
+                method: 'DELETE',
+            });
+
+            const response = await DELETE(request, { params: Promise.resolve({ id: 'super-admin-id' }) });
+
+            expect(response.status).toBe(200);
+            expect(mocks.mockPrismaUser.delete).toHaveBeenCalled();
         });
 
         it('应该允许删除其他普通管理员', async () => {
