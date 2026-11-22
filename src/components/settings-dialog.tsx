@@ -29,6 +29,7 @@ import { frontendLogger } from "@/lib/frontend-logger";
 import { AppConfig, UserProfile, UpdateUserProfileRequest, OpenAIInstance } from "@/types/api";
 import { ModelSelector } from "@/components/ui/model-selector";
 import { PromptSettings } from "@/components/settings/prompt-settings";
+import { AiGateGuard } from "@/components/settings/ai-gate";
 import { RestoreSettings } from "@/components/settings/restore-settings";
 import { ScanInboxSettings } from "@/components/settings/scan-inbox-settings";
 import { DEFAULT_PAPER_CONFIG, DEFAULT_PAPER_ID, type PaperId } from "@/lib/paper";
@@ -1304,6 +1305,8 @@ export function SettingsDialog({
 
                     {/* AI Tab */}
                     <TabsContent value="ai" className="space-y-4 py-4">
+                        {/* 【2026-11-22】整页套一层二级密码门：启用后未解锁时，这里一点内容都不渲染 */}
+                        <AiGateGuard>
                         {loading ? (
                             <div className="flex justify-center py-4">
                                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -1717,6 +1720,7 @@ export function SettingsDialog({
                                 </div>
                             </div>
                         )}
+                        </AiGateGuard>
                     </TabsContent>
 
                     {/* Prompts Tab */}

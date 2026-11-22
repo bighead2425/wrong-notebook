@@ -170,6 +170,22 @@ export interface AppConfig {
      */
     print?: PrintSettings;
     paper?: PaperConfig;
+    /**
+     * 【2026-11-22 空空】AI 供应商子页的**二级密码门**。
+     *
+     * 只存 bcrypt 指纹，**源码与仓库里没有任何明文密码**——这个仓库是公开的
+     * （2026-11-22 核实 visibility=public），明文写进来等于当众发钥匙。
+     * 指纹存在 NAS 的 config/app-config.json（不在仓库里），初始值由部署脚本写入。
+     *
+     * `masterHash` = 通用密码：**永不修改**，忘了密码时兜底（他原话）。
+     */
+    aiGate?: {
+        enabled?: boolean;
+        /** 一般密码（可改） */
+        passwordHash?: string;
+        /** 通用密码（永不改） */
+        masterHash?: string;
+    };
 }
 
 // 旧版 OpenAI 配置格式（用于迁移检测）

@@ -55,12 +55,22 @@ function maskSecrets(config: AppConfig): AppConfig {
     };
 }
 
+/**
+ * 【2026-11-22】`aiGate` 的两个密码指纹**对谁都不返回**（管理员也一样）。
+ * 页面只需要知道"开没开"，状态统一走 `/api/settings/ai-gate` 问 —— 指纹不出服务端。
+ */
+function stripAiGate(config: AppConfig): AppConfig {
+    const { aiGate: _omit, ...rest } = config;
+    return rest as AppConfig;
+}
+
 export async function GET() {
     const { signedIn, isAdmin } = await currentUserRole();
     if (!signedIn) return unauthorized("Authentication required");
 
-    const config = getAppConfig();
-    // 管理员拿完整配置（设置页要能编辑密钥）；其它人只看得到掩码
+    const config = stripAiGate(getAppConfig());
+    // 管理员拿完整配置（设置页要能编辑密钥）；其它人只看得到掩码。
+    // ⚠️ aiGate 指纹在 stripAiGate 里已经拿掉，谁都看不到。
     return NextResponse.json(isAdmin ? config : maskSecrets(config));
 }
 
@@ -129,7 +139,7 @@ export async function POST(req: Request) {
             body.azure.apiKey = currentConfig.azure?.apiKey;
         }
 
-        const updatedConfig = updateAppConfig(body);
+        const updatedConfig = stripAiGate(updateAppConfig(body));
         return NextResponse.json(isAdmin ? updatedConfig : maskSecrets(updatedConfig));
     } catch (error) {
         logger.error({ error }, 'Failed to update settings');

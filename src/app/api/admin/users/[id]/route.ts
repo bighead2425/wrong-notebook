@@ -77,14 +77,24 @@ export async function DELETE(
             return badRequest("Cannot delete your own account")
         }
 
-        // Prevent deleting super admin
+        /**
+         * 【2026-11-22 审计】原来按**邮箱写死**禁删 `admin@localhost`（自称"超级管理员"）。
+         * 那挡错了对象：真正该防的不是某个账号，而是"删掉最后一个管理员 ⇒ 再没人能管"。
+         * 写死邮箱还会挡住正常清理（比如那个只有两个空本的测试账号）。
+         * ⇒ 改成按**数量**判断：只有剩一个管理员时才拒绝。
+         */
         const targetUser = await prisma.user.findUnique({
             where: { id }
         })
 
-        if (targetUser?.role === 'admin') {
-            if (targetUser.email === 'admin@localhost') {
-                return badRequest("Cannot delete super admin")
+        if (!targetUser) {
+            return badRequest("User not found")
+        }
+
+        if (targetUser.role === 'admin') {
+            const adminCount = await prisma.user.count({ where: { role: 'admin' } })
+            if (adminCount <= 1) {
+                return badRequest("Cannot delete the last admin")
             }
         }
 
