@@ -28,7 +28,7 @@ model User {
   /// 原来只存在**浏览器 localStorage**（`home.gradeTerm`）⇒ 换一台终端、换个浏览器
   /// 就得重选一遍。存到这里以后跟着账号走，重新构建/部署也不会丢。
   /// 空串按 null 存（"没选"就是没选）。
-  gradeTerm      String?
+  gradeTerm String?
 
   role     String  @default("user") // "admin" or "user"
   isActive Boolean @default(true) // 用户是否启用
@@ -138,17 +138,17 @@ model ErrorItem {
   /// 【2026-10-31】AI 选标签的**可追溯结果**（JSON 数组）。
   /// 形如 [{"name":"底和高的对应","book":"五年级上","section":"平行四边形的面积","tagId":"...","matchedBy":"path"}]
   /// 只用来回答"它选对了没有 / 挂错册没有"，不参与业务查询 —— 所以刻意不建关联表。
-  tagResolution String?
+  tagResolution  String?
   /// 偏离默认册时 AI 交的一句判据（例如"题干出现分数乘整数，属六上"）。
   /// 用来审"它是真读了题，还是顺着默认值走"；人确认时也可以在这里留一句备注。
-  tagDeviation String?
+  tagDeviation   String?
   /// 【2026-11-01 两段式】标签归位状态。
   ///   null      = 没走两段式（单段模式，或老数据）
   ///   'pending' = 第二段还没跑完，或正在跑
   ///   'done'    = 第二段已经落好标签
   ///   'failed'  = 重试用尽仍失败，详情页给一个"重新归位"按钮
   /// 有了它，前端才知道哪道题该显示"正在归位…"，也才知道失败了没有。
-  tagStatus String?
+  tagStatus      String?
   /// 【2026-11-01 两段式】第一段给的 3 个考点短语（JSON 字符串数组）。
   ///
   /// 它是**中间数据**：第二段跑完后立刻置 null，不长期保留（用户要求"不积累"）。
@@ -168,7 +168,7 @@ model ErrorItem {
   /// ⚠️ 刻意与 errorType 分开：那个是**外部导入透传**的英文自由文本（api/import、
   /// openclaw/batch-upload 会写），语义不受控；本列只装**受控枚举**，取值见
   /// src/lib/mistake-category.ts。一个字段只担一种语义，避免"不报错只静默错"。
-  mistakeCategory String?
+  mistakeCategory       String?
   /// 【2026-10-30】错因来源：'ai'（分析时初判，只当靶子）| 'human'（人确认或改过）。
   /// 留这个字段只为回答一件事：AI 给的错因，被人改掉的比例有多高。
   /// 不建历史表——没人看历史，也没人据此回滚。
@@ -927,4 +927,124 @@ model InsightLink {
   @@index([fromId])
   /// 将来做"谁引用了我"时按这个查
   @@index([toId])
+}
+
+// ============================================================================
+// 知识图谱（2026-12-01 接入）
+//
+// 数据来源：https://github.com/xiaoyang111222/cn-math-taxonomy
+// 许可：CC BY-NC 4.0（署名·非商业）。本家庭实例仅用于非商业用途。
+// 数据不存 git 历史，以 Release 资产 / NAS 目录导入；详见 data/kg/NOTICE.md。
+//
+// 设计原则：
+//   · 图谱是"语义层"，现有 KnowledgeTag 是"教材目录层"——两者并存，不互相替代；
+//   · 所有外部数据带 source 字段，便于日后换版本/混入自家节点；
+//   · 边带 strength(hard/soft) 与 reason，诊断要能解释"为什么先学这个"。
+// ============================================================================
+
+/// 知识点（外部导入 + 自家补充）
+model KgTopic {
+  id      String @id
+  name    String
+  /// 数学在上游数据里 subject 为空，导入时统一填 "math"
+  subject String @default("math")
+  /// 1-9 义务教育；10-12 高中；13-16 上游扩展学段
+  grade   Int
+
+  semester String?
+  chapter  String?
+  lesson   String?
+  domain   String?
+  /// conceptual / procedural / reasoning / application / modeling
+  type     String?
+
+  description        String?
+  /// JSON：["能按顺序数出 1 到 5", ...]
+  masteryCriteria    String?
+  /// JSON：[{"id":"cms-2022:1.NA.01","confidence":"exact"}]
+  standards          String?
+  /// JSON：{"question":"...","answer":"..."}
+  diagnosticQuestion String?
+
+  external Boolean @default(false)
+  /// upstream | self（self = 我们自己的教材目录补充的节点）
+  source   String  @default("upstream")
+
+  @@index([subject, grade, semester])
+  @@index([name])
+  @@index([chapter])
+}
+
+/// 先修关系（有向边：学 topic 之前需要 prerequisite）
+model KgEdge {
+  id             String  @id @default(cuid())
+  topicId        String
+  prerequisiteId String
+  /// hard = 不会就学不下去；soft = 会了更顺
+  strength       String  @default("hard")
+  reason         String?
+
+  @@unique([topicId, prerequisiteId])
+  @@index([prerequisiteId])
+}
+
+/// 诊断题库
+model KgQuestion {
+  id          String  @id
+  topicId     String
+  difficulty  String  @default("standard")
+  type        String  @default("choice")
+  prompt      String
+  answer      String
+  explanation String?
+  verify      String?
+
+  @@index([topicId, difficulty])
+}
+
+/// 课程标准条目
+model KgStandard {
+  id       String  @id
+  domain   String?
+  section  String?
+  clause   String?
+  text     String?
+  ref      String?
+  verbatim Boolean @default(false)
+
+  @@index([domain])
+}
+
+/// 教材版本（人教/北师大/沪教/苏教/译林/山东五四制…）
+model KgEdition {
+  id      String  @id
+  label   String
+  subject String
+  /// official | draft | self
+  status  String  @default("draft")
+  /// 对照依据（来源说明）
+  source  String?
+}
+
+/// 教材版本的"单元 → 知识点"对照
+model KgEditionEntry {
+  id        String  @id @default(cuid())
+  editionId String
+  topicId   String
+  grade     Int
+  term      String?
+  unit      String?
+  chapter   String?
+
+  @@unique([editionId, topicId, grade, term])
+  @@index([editionId, grade, term])
+}
+
+/// 导入元信息（版本、校验和、条数）——出问题先看它
+model KgMeta {
+  id          String   @id @default("kg")
+  dataVersion String
+  checksum    String?
+  counts      String?
+  importedAt  DateTime @default(now())
 }

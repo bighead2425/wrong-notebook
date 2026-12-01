@@ -96,6 +96,8 @@ COPY --from=builder --chown=nextjs:nodejs /app/config ./config
 # Copy pre-compiled runtime scripts
 COPY --from=builder --chown=nextjs:nodejs /app/dist-scripts ./dist-scripts
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/seed-admin.js ./dist-scripts/scripts/seed-admin.js
+# 知识图谱导入器（纯 JS，直接复制；数据不进镜像，挂载在 /app/data/kg）
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/import-kg.mjs ./scripts/import-kg.mjs
 
 # Create data directory for SQLite persistence
 RUN mkdir -p /app/data && chown -R nextjs:nodejs /app/data
