@@ -78,14 +78,19 @@ function walk(dir: string, out: string[] = []): string[] {
     for (const name of readdirSync(dir)) {
         const p = join(dir, name);
         if (statSync(p).isDirectory()) walk(p, out);
-        else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(p);
+        // 【2026-12-01】`scripts/*.mjs` 也是写入口（知识图谱导入器就是纯 JS 脚本）——
+        // 只扫 src 会把 Kg* 七张表误判成"没人写"，然后有人就会把它们塞进 KNOWN_DEAD，
+        // 于是一条真护栏变成了假白名单。宁可多扫，不可错杀。
+        else if (/\.(tsx?|mjs|js)$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(p);
     }
     return out;
 }
 
-const sourceTexts = walk(join(ROOT, 'src'))
-    .filter((f) => !f.includes(`${sep}__tests__${sep}`))
-    .map((f) => readFileSync(f, 'utf8'));
+const sourceTexts = [
+    ...walk(join(ROOT, 'src')).filter((f) => !f.includes(`${sep}__tests__${sep}`)),
+    /* 导入器 / 一次性脚本同样是"写入方"，必须计入 */
+    ...walk(join(ROOT, 'scripts')),
+].map((f) => readFileSync(f, 'utf8'));
 
 const schemaText = readFileSync(join(ROOT, 'prisma', 'schema.prisma'), 'utf8');
 
