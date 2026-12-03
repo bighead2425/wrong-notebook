@@ -109,9 +109,11 @@ export default async function KgPage({
      * 原因：第一章节常常只有 1 个知识点（如「观察简单组合体」），
      * 打开就是一张空图，第一印象像坏了。默认给内容最满的那章，才看得出这是一张图。
      */
-    const busiest = chapterKeys.reduce(
+    /* 优先在「上册」里挑最满的一章：孩子当前在读上学期，默认落到下册会显得错位 */
+    const shangKeys = chapterKeys.filter((k) => (chapters.get(k) || []).some((t) => t.semester === "上"));
+    const busiest = (shangKeys.length ? shangKeys : chapterKeys).reduce(
         (best, k) => ((chapters.get(k)?.length || 0) > (chapters.get(best)?.length || 0) ? k : best),
-        chapterKeys[0] || "",
+        (shangKeys.length ? shangKeys : chapterKeys)[0] || "",
     );
     const ALL = "__all__";
     const currentChapter =
@@ -156,7 +158,8 @@ export default async function KgPage({
         list.forEach((n, i) => pos.set(n.id, { x: 10 + d * COL_W, y: 16 + i * ROW_H }));
     }
 
-    const selected = nodes.find((n) => n.id === sp.topic) || null;
+    /* 默认选中第一个节点：右侧详情一开始就是满的，不至于正文大片空白 */
+    const selected = (sp.topic ? nodes.find((n) => n.id === sp.topic) : null) || nodes[0] || null;
     const selectedPrereqs = selected
         ? edges.filter((e) => e.topicId === selected.id).map((e) => ({
               ...e,
@@ -278,6 +281,7 @@ export default async function KgPage({
                                         y2={b.y + 22}
                                         className={e.strength === "hard" ? "stroke-neutral-400 dark:stroke-neutral-600" : "stroke-neutral-300 dark:stroke-neutral-700"}
                                         strokeWidth={1.5}
+                                        strokeOpacity={e.strength === "hard" ? 0.85 : 0.45}
                                         strokeDasharray={e.strength === "hard" ? undefined : "4 4"}
                                     />
                                 );
