@@ -161,6 +161,13 @@ jobs:
           push: true
           # NAS(xuanwu1) 是 amd64；arm64 走 QEMU 模拟极慢，故只构建 amd64
           platforms: linux/amd64
+          # 【2026-12-03】必须关掉 attestation。
+          # buildx 默认会附 provenance/SBOM 证明，生成一个 OCI 空清单
+          # （application/vnd.oci.empty.v1+json）；阿里云 ACR 个人版不认这种清单类型，
+          # 推送到最后一步报：denied: unknown manifest class for application/vnd.oci.empty.v1+json。
+          # 关掉后只推普通单平台镜像清单，GHCR 与 ACR 都能接受。
+          provenance: false
+          sbom: false
           # 标签由上一步算出：GHCR 两枚 +（配了 ACR 时）ACR 两枚
           tags: ${{ steps.tags.outputs.tags }}
           # 把本次的 tag 烧进镜像（Dockerfile 的 ARG APP_VERSION）：
