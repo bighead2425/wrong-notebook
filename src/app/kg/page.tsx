@@ -104,8 +104,19 @@ export default async function KgPage({
         chapters.get(key)!.push(t);
     }
     const chapterKeys = [...chapters.keys()];
-    const currentChapter = sp.chapter && chapters.has(sp.chapter) ? sp.chapter : chapterKeys[0] || "";
-    const nodes = chapters.get(currentChapter) || [];
+    /**
+     * 【2026-12-03】默认落在**知识点最多的章节**，而不是第一章节。
+     * 原因：第一章节常常只有 1 个知识点（如「观察简单组合体」），
+     * 打开就是一张空图，第一印象像坏了。默认给内容最满的那章，才看得出这是一张图。
+     */
+    const busiest = chapterKeys.reduce(
+        (best, k) => ((chapters.get(k)?.length || 0) > (chapters.get(best)?.length || 0) ? k : best),
+        chapterKeys[0] || "",
+    );
+    const ALL = "__all__";
+    const currentChapter =
+        sp.chapter === ALL ? ALL : sp.chapter && chapters.has(sp.chapter) ? sp.chapter : busiest;
+    const nodes = currentChapter === ALL ? topics : chapters.get(currentChapter) || [];
 
     /* 本章内的先修关系 + 分层（最长路径） */
     const nodeIds = new Set(nodes.map((n) => n.id));
@@ -221,6 +232,15 @@ export default async function KgPage({
                 <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)_320px]">
                     {/* 章节 */}
                     <div className="max-h-[70vh] space-y-1 overflow-auto rounded-xl border bg-card p-2">
+                        <Link
+                            href={link({ chapter: "__all__" })}
+                            className={`block rounded-lg px-2.5 py-2 text-sm leading-snug transition-colors ${
+                                currentChapter === "__all__" ? "bg-accent font-medium" : "hover:bg-accent/60"
+                            }`}
+                        >
+                            <span>全部知识点</span>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">{topics.length} 个 · 全年级</span>
+                        </Link>
                         {chapterKeys.map((c) => {
                             const list = chapters.get(c)!;
                             const active = c === currentChapter;
@@ -241,7 +261,9 @@ export default async function KgPage({
 
                     {/* 图 */}
                     <div className="overflow-auto rounded-xl border bg-card p-3">
-                        <div className="mb-2 text-sm font-medium">{currentChapter}</div>
+                        <div className="mb-2 text-sm font-medium">
+                            {currentChapter === "__all__" ? `${GRADE_LABEL(grade)} · 全部知识点` : currentChapter}
+                        </div>
                         <svg width={svgW} height={svgH} className="min-w-full">
                             {innerEdges.map((e, i) => {
                                 const a = pos.get(e.prerequisiteId);
@@ -291,6 +313,7 @@ export default async function KgPage({
                         </svg>
                         <p className="mt-2 text-xs text-muted-foreground">
                             实线 = 硬先修（不会就学不下去）· 虚线 = 软先修（会了更顺）· 从左到右按先修顺序排列
+                            {currentChapter !== "__all__" && " · 本视图只画章节内的关系，跨章先修请点左侧「全部知识点」"}
                         </p>
                     </div>
 
