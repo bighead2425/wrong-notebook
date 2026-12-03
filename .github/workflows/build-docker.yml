@@ -129,9 +129,12 @@ jobs:
           ACR_NS: ${{ secrets.ALIYUN_NAMESPACE }}
         run: |
           TAGS="$REGISTRY/$IMAGE:$TAG"$'\n'"$REGISTRY/$IMAGE:custom-latest"
-          if [ -n "$ACR" ] && [ -n "$ACR_NS" ]; then
-            TAGS="$TAGS"$'\n'"$ACR/$ACR_NS/$IMAGE:$TAG"$'\n'"$ACR/$ACR_NS/$IMAGE:custom-latest"
-            echo "ACR 已配置：将同时推送到 $ACR/$ACR_NS/$IMAGE"
+          # ⚠️ IMAGE 已经是 "owner/repo"（github.repository），ACR 路径正好是
+          #    <实例域名>/<命名空间>/<仓库名> ⇒ 不能再拼一次 ACR_NS，
+          #    否则会变成 .../bighead2425/bighead2425/wrong-notebook（2026-12-03 构建失败的原因）。
+          if [ -n "$ACR" ]; then
+            TAGS="$TAGS"$'\n'"$ACR/$IMAGE:$TAG"$'\n'"$ACR/$IMAGE:custom-latest"
+            echo "ACR 已配置：将同时推送到 $ACR/$IMAGE"
             echo "use_acr=1" >> "$GITHUB_OUTPUT"
           else
             echo "ACR 未配置：只推 GHCR"
