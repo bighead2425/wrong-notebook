@@ -157,6 +157,9 @@ async function main() {
     answer: String(q.answer ?? ""),
     explanation: q.explanation ?? null,
     verify: q.verify ?? null,
+    choices: Array.isArray(q.choices) ? JSON.stringify(q.choices) : null,
+    figure: q.figure ?? null,
+    hideChoiceText: Boolean(q.hideChoiceText),
   }));
   for (const part of chunk(questionRows, 500)) await prisma.kgQuestion.createMany({ data: part });
   console.log(`[kg] 题目写入 ${questionRows.length}`);

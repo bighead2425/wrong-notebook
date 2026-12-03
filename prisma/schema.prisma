@@ -990,14 +990,20 @@ model KgEdge {
 
 /// 诊断题库
 model KgQuestion {
-  id          String  @id
-  topicId     String
-  difficulty  String  @default("standard")
-  type        String  @default("choice")
-  prompt      String
-  answer      String
-  explanation String?
-  verify      String?
+  id             String  @id
+  topicId        String
+  difficulty     String  @default("standard")
+  type           String  @default("choice")
+  prompt         String
+  answer         String
+  explanation    String?
+  verify         String?
+  /// JSON：[{"key":"A","text":"4"}, ...]。选择题必填；没导入它等于题目不可用（2026-12-04 修）
+  choices        String?
+  /// 图形题配图（上游字段 figure）
+  figure         String?
+  /// 上游：是否隐藏选项文字（读屏/口头出题用）
+  hideChoiceText Boolean @default(false)
 
   @@index([topicId, difficulty])
 }
