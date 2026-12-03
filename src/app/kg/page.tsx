@@ -122,7 +122,13 @@ export default async function KgPage({
 
     /* 本章内的先修关系 + 分层（最长路径） */
     const nodeIds = new Set(nodes.map((n) => n.id));
-    const innerEdges = edges.filter((e) => nodeIds.has(e.topicId) && nodeIds.has(e.prerequisiteId));
+    const allInnerEdges = edges.filter((e) => nodeIds.has(e.topicId) && nodeIds.has(e.prerequisiteId));
+    /**
+     * 「全部知识点」一屏 52 个点、47 条边，软先修会把图糊成一张网。
+     * 全部视图只画硬先修（真正“不会就学不下去”的关系）；
+     * 软先修在单章视图里仍然显示，那里点少、看得清。
+     */
+    const innerEdges = currentChapter === ALL ? allInnerEdges.filter((e) => e.strength === "hard") : allInnerEdges;
     const depth = new Map<string, number>();
     const prereqsOf = new Map<string, string[]>();
     for (const e of innerEdges) {
@@ -317,7 +323,9 @@ export default async function KgPage({
                         </svg>
                         <p className="mt-2 text-xs text-muted-foreground">
                             实线 = 硬先修（不会就学不下去）· 虚线 = 软先修（会了更顺）· 从左到右按先修顺序排列
-                            {currentChapter !== "__all__" && " · 本视图只画章节内的关系，跨章先修请点左侧「全部知识点」"}
+                            {currentChapter === "__all__"
+                                ? " · 全部视图只画硬先修，软先修请看单章"
+                                : " · 本视图只画章节内的关系，跨章先修请点左侧「全部知识点」"}
                         </p>
                     </div>
 
