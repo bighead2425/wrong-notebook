@@ -104,6 +104,53 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # ============================================
+      # 【2026-12-03】国内拉取通道：阿里云 ACR（可选）
+      #
+      # 病根：GHCR 在国内被限速（实测 40~60 KB/s 且经常卡死），
+      # 南大/1ms 等公共镜像也不稳定；NAS 每次发版都可能卡在拉镜像上。
+      #
+      # 做法：构建完成后**额外**推一份到阿里云 ACR（个人版免费），
+      # NAS 改从 registry.cn-hangzhou.aliyuncs.com 拉 —— 国内直连、速度快。
+      #
+      # 开关：仓库 Secrets 里配齐这四项才启用，缺一项就跳过，不影响原有 GHCR 流程：
+      #   ALIYUN_REGISTRY   例如 registry.cn-hangzhou.aliyuncs.com
+      #   ALIYUN_NAMESPACE  你的命名空间（例如 bighead2425）
+      #   ALIYUN_USERNAME   ACR 用户名（完整形式：xxx@yyy）
+      #   ALIYUN_PASSWORD   ACR 固定密码
+      # ============================================
+      - name: Compute image tags
+        id: tags
+        env:
+          REGISTRY: ${{ env.REGISTRY }}
+          IMAGE: ${{ env.IMAGE_NAME }}
+          TAG: ${{ steps.norm.outputs.tag }}
+          ACR: ${{ secrets.ALIYUN_REGISTRY }}
+          ACR_NS: ${{ secrets.ALIYUN_NAMESPACE }}
+        run: |
+          TAGS="$REGISTRY/$IMAGE:$TAG"$'\n'"$REGISTRY/$IMAGE:custom-latest"
+          if [ -n "$ACR" ] && [ -n "$ACR_NS" ]; then
+            TAGS="$TAGS"$'\n'"$ACR/$ACR_NS/$IMAGE:$TAG"$'\n'"$ACR/$ACR_NS/$IMAGE:custom-latest"
+            echo "ACR 已配置：将同时推送到 $ACR/$ACR_NS/$IMAGE"
+            echo "use_acr=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "ACR 未配置：只推 GHCR"
+            echo "use_acr=0" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "tags<<TAGS_EOF"
+            echo "$TAGS"
+            echo "TAGS_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Aliyun ACR
+        if: steps.tags.outputs.use_acr == '1' 
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.ALIYUN_REGISTRY }}
+          username: ${{ secrets.ALIYUN_USERNAME }}
+          password: ${{ secrets.ALIYUN_PASSWORD }}
+
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
         with:
@@ -111,13 +158,8 @@ jobs:
           push: true
           # NAS(xuanwu1) 是 amd64；arm64 走 QEMU 模拟极慢，故只构建 amd64
           platforms: linux/amd64
-          # 同时打两个标签：
-          #   1) 输入的具体版本号（custom-v10 等）—— 保留版本历史，可回退
-          #   2) custom-latest —— 固定标签，NAS 上的自动更新程序监控它，
-          #      这样在无法 SSH 到 NAS 的网络环境下（如外出办公）也能完成部署
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.norm.outputs.tag }}
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:custom-latest
+          # 标签由上一步算出：GHCR 两枚 +（配了 ACR 时）ACR 两枚
+          tags: ${{ steps.tags.outputs.tags }}
           # 把本次的 tag 烧进镜像（Dockerfile 的 ARG APP_VERSION）：
           # 「设置 → 关于」据此显示当前部署版本，一眼能确认 NAS 上跑的是哪一版。
           # ⚠️ 用清洗后的值，不然「关于」里会显示成 "custom-v108 "（带空格）
