@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { KG_GRADES, KG_SUBJECTS, gradeLabel } from "@/lib/kg/labels";
+import { KG_EDITIONS, KG_GRADES, KG_SUBJECTS, gradeLabel } from "@/lib/kg/labels";
 
 /**
  * 【2026-12-03 空空】学科与年级原来各占一行（10 个学科 + 12 个年级），
@@ -9,10 +9,19 @@ import { KG_GRADES, KG_SUBJECTS, gradeLabel } from "@/lib/kg/labels";
  *   · 省下约 60px 高度，图和详情能多显示一行；
  *   · 切换即跳转（重置章节/节点，回到该学科年级的默认视图）。
  */
-export function KgFilters({ subject, grade }: { subject: string; grade: number }) {
+export function KgFilters({
+    subject,
+    grade,
+    edition,
+}: {
+    subject: string;
+    grade: number;
+    edition: string;
+}) {
     const router = useRouter();
-    const go = (nextSubject: string, nextGrade: number) => {
-        router.push(`/kg?subject=${nextSubject}&grade=${nextGrade}`);
+    const go = (nextSubject: string, nextGrade: number, nextEdition: string) => {
+        /* 换学科/年级/版本都回到该组合的默认视图（清掉 chapter/topic） */
+        router.push(`/kg?subject=${nextSubject}&grade=${nextGrade}&edition=${nextEdition}`);
     };
 
     return (
@@ -20,7 +29,7 @@ export function KgFilters({ subject, grade }: { subject: string; grade: number }
             <select
                 aria-label="选择学科"
                 value={subject}
-                onChange={(e) => go(e.target.value, grade)}
+                onChange={(e) => go(e.target.value, grade, edition)}
                 className="rounded-lg border bg-card px-2.5 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring"
             >
                 {KG_SUBJECTS.map((s) => (
@@ -32,12 +41,24 @@ export function KgFilters({ subject, grade }: { subject: string; grade: number }
             <select
                 aria-label="选择年级"
                 value={grade}
-                onChange={(e) => go(subject, Number(e.target.value))}
+                onChange={(e) => go(subject, Number(e.target.value), edition)}
                 className="rounded-lg border bg-card px-2.5 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring"
             >
                 {KG_GRADES.map((g) => (
                     <option key={g} value={g}>
                         {gradeLabel(g)}
+                    </option>
+                ))}
+            </select>
+            <select
+                aria-label="选择教材版本"
+                value={edition}
+                onChange={(e) => go(subject, grade, e.target.value)}
+                className="rounded-lg border bg-card px-2.5 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring"
+            >
+                {KG_EDITIONS.map((e) => (
+                    <option key={e.id} value={e.id}>
+                        {e.label}
                     </option>
                 ))}
             </select>

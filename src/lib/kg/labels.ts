@@ -25,3 +25,15 @@ export function gradeLabel(g: number): string {
 }
 
 export const KG_GRADES = Array.from({ length: 12 }, (_, i) => i + 1);
+
+/**
+ * 教材版本。
+ * 只放**能完整工作**的版本：
+ *   · renjiao：图谱自带的章节就是人教版目录；
+ *   · beishida_math：自家目录，已人工核对五年级 31 条（草稿）。
+ * 沪教/苏教/译林/山东上游只有单元级对照，节点归属不全，先不放出来。
+ */
+export const KG_EDITIONS: Array<{ id: string; label: string }> = [
+    { id: "renjiao", label: "人教版" },
+    { id: "beishida_math", label: "北师大版（草稿）" },
+];

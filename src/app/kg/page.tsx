@@ -44,7 +44,7 @@ export const dynamic = "force-dynamic";
 export default async function KgPage({
     searchParams,
 }: {
-    searchParams: Promise<{ subject?: string; grade?: string; chapter?: string; topic?: string }>;
+    searchParams: Promise<{ subject?: string; grade?: string; chapter?: string; topic?: string; edition?: string }>;
 }) {
     const sp = await searchParams;
     const subject = KG_SUBJECTS.some((s) => s.id === sp.subject) ? sp.subject! : "math";
@@ -65,7 +65,28 @@ export default async function KgPage({
         },
     })) as TopicRow[];
 
-    const ids = topics.map((t) => t.id);
+    /**
+     * 【2026-12-04】教材版本。
+     *
+     * · 人教版：直接用图谱自带的 chapter 字段（它就是人教版目录）；
+     * · 北师大版：用 KgEditionEntry 把节点归到北师大的单元里（自家目录，草稿状态）；
+     * · 其他版本（沪教/苏教/译林/山东）：上游只有单元映射、没有按节点的完整对照，
+     *   先不放进选择器，避免给出半套错位的东西。
+     */
+    const edition = sp.edition === "beishida_math" ? "beishida_math" : "renjiao";
+    const editionEntries =
+        edition === "renjiao"
+            ? []
+            : await prisma.kgEditionEntry.findMany({
+                  where: { editionId: edition, grade },
+                  select: { topicId: true, unit: true, term: true },
+              });
+    const unitOf = new Map(editionEntries.map((e) => [e.topicId, e.unit || "未归档"]));
+    const visibleTopics = edition === "renjiao" ? topics : topics.filter((t) => unitOf.has(t.id));
+    const unmappedCount = topics.length - visibleTopics.length;
+    const groupKey = (t: TopicRow) => (edition === "renjiao" ? t.chapter || "未归档" : unitOf.get(t.id) || "未归档");
+
+    const ids = visibleTopics.map((t) => t.id);
     const [edges, questionCounts] = await Promise.all([
         prisma.kgEdge.findMany({
             where: { topicId: { in: ids }, prerequisiteId: { in: ids } },
@@ -81,8 +102,8 @@ export default async function KgPage({
 
     /* 章节分组 */
     const chapters = new Map<string, TopicRow[]>();
-    for (const t of topics) {
-        const key = t.chapter || "未归档";
+    for (const t of visibleTopics) {
+        const key = groupKey(t);
         if (!chapters.has(key)) chapters.set(key, []);
         chapters.get(key)!.push(t);
     }
@@ -101,7 +122,7 @@ export default async function KgPage({
     const ALL = "__all__";
     const currentChapter =
         sp.chapter === ALL ? ALL : sp.chapter && chapters.has(sp.chapter) ? sp.chapter : busiest;
-    const nodes = currentChapter === ALL ? topics : chapters.get(currentChapter) || [];
+    const nodes = currentChapter === ALL ? visibleTopics : chapters.get(currentChapter) || [];
 
     /* 本章内的先修关系 + 分层（最长路径） */
     const nodeIds = new Set(nodes.map((n) => n.id));
@@ -189,9 +210,10 @@ export default async function KgPage({
             {/* 学科 + 年级：两行标签改成两个下拉，省约 60px 高度 */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2">
                 <div className="flex items-center gap-2">
-                    <KgFilters subject={subject} grade={grade} />
+                    <KgFilters subject={subject} grade={grade} edition={edition} />
                     <span className="text-xs text-muted-foreground">
-                        {gradeLabel(grade)} · {topics.length} 个知识点 · {chapterKeys.length} 章
+                        {gradeLabel(grade)} · {visibleTopics.length} 个知识点 · {chapterKeys.length} 章
+                        {edition !== "renjiao" && unmappedCount > 0 && ` · 另有 ${unmappedCount} 个未映射到本版本`}
                     </span>
                 </div>
                 <Link
@@ -204,9 +226,11 @@ export default async function KgPage({
                 </Link>
             </div>
 
-            {topics.length === 0 ? (
+            {visibleTopics.length === 0 ? (
                 <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-                    这个学科/年级暂时没有图谱数据。
+                    {edition === "renjiao"
+                        ? "这个学科/年级暂时没有图谱数据。"
+                        : `这个版本的「${gradeLabel(grade)}」还没有录入映射（当前图谱有 ${topics.length} 个节点）。`}
                 </div>
             ) : (
                 <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)_320px]">
