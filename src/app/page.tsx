@@ -36,6 +36,7 @@ import {
     GraduationCap,
     LayoutGrid,
     Copy,
+    Network,
 } from "lucide-react";
 import { SettingsDialog } from "@/components/settings-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -736,6 +737,7 @@ function HomeContent() {
                                 { zh: "AI对话", en: "AI chat", Icon: MessageSquare, href: null },
                                 { zh: "分析记忆", en: "Memory", Icon: Brain, href: null },
                                 { zh: "针对课程", en: "By course", Icon: GraduationCap, href: null },
+                                { zh: "知识图谱", en: "Knowledge graph", Icon: Network, href: "/kg" },
                                 { zh: "全部", en: "All", Icon: LayoutGrid, href: null },
                             ].map(({ zh, en, Icon, href }) =>
                                 href ? (

@@ -1,0 +1,378 @@
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
+
+/**
+ * 【2026-12-03】知识图谱浏览（P1 第一屏）
+ *
+ * 空空的需求：接上游的图谱与题库，**全学科**，并且能按教材版本看。
+ * 这一屏先解决"看得见"：
+ *   · 学科 / 年级切换（URL 参数，服务端渲染，不引入客户端状态）；
+ *   · 按章节分组，画出**本章内**的先修关系（hard 实线 / soft 虚线）；
+ *   · 点节点看详情：掌握标准、课标条目、先修"为什么"、题量。
+ *
+ * ⚠️ 教材版本（人教版/北师大/沪教…）在 P1 第二屏接；本屏先按图谱自带的
+ *    人教版章节字段展示，避免在映射还没核对时给出错误归属。
+ * ⚠️ 上游数据是 AI 初稿、未经教师审核（其 README 明说）⇒ 页面上必须带这句提示，
+ *    不能让它看起来像权威结论。
+ */
+
+export const dynamic = "force-dynamic";
+
+const SUBJECTS: Array<{ id: string; zh: string }> = [
+    { id: "math", zh: "数学" },
+    { id: "chinese", zh: "语文" },
+    { id: "english", zh: "英语" },
+    { id: "physics", zh: "物理" },
+    { id: "chemistry", zh: "化学" },
+    { id: "biology", zh: "生物" },
+    { id: "history", zh: "历史" },
+    { id: "geography", zh: "地理" },
+    { id: "morality", zh: "道德与法治" },
+    { id: "science", zh: "科学" },
+];
+
+const GRADE_LABEL = (g: number) => {
+    if (g <= 6) return `${g} 年级`;
+    if (g <= 9) return `初${g - 6}`;
+    if (g <= 12) return `高${g - 9}`;
+    return `第 ${g} 段`;
+};
+
+type TopicRow = {
+    id: string;
+    name: string;
+    chapter: string | null;
+    semester: string | null;
+    type: string | null;
+    masteryCriteria: string | null;
+    standards: string | null;
+    description: string | null;
+};
+
+function parseJson<T>(raw: string | null): T | null {
+    if (!raw) return null;
+    try {
+        return JSON.parse(raw) as T;
+    } catch {
+        return null;
+    }
+}
+
+export default async function KgPage({
+    searchParams,
+}: {
+    searchParams: Promise<{ subject?: string; grade?: string; chapter?: string; topic?: string }>;
+}) {
+    const sp = await searchParams;
+    const subject = SUBJECTS.some((s) => s.id === sp.subject) ? sp.subject! : "math";
+    const grade = Math.min(12, Math.max(1, Number(sp.grade) || 5));
+
+    const topics = (await prisma.kgTopic.findMany({
+        where: { subject, grade },
+        orderBy: [{ semester: "asc" }, { chapter: "asc" }, { name: "asc" }],
+        select: {
+            id: true,
+            name: true,
+            chapter: true,
+            semester: true,
+            type: true,
+            masteryCriteria: true,
+            standards: true,
+            description: true,
+        },
+    })) as TopicRow[];
+
+    const ids = topics.map((t) => t.id);
+    const [edges, questionCounts] = await Promise.all([
+        prisma.kgEdge.findMany({
+            where: { topicId: { in: ids }, prerequisiteId: { in: ids } },
+            select: { topicId: true, prerequisiteId: true, strength: true, reason: true },
+        }),
+        prisma.kgQuestion.groupBy({
+            by: ["topicId"],
+            where: { topicId: { in: ids } },
+            _count: { _all: true },
+        }),
+    ]);
+    const qCount = new Map(questionCounts.map((q) => [q.topicId, q._count._all]));
+
+    /* 章节分组 */
+    const chapters = new Map<string, TopicRow[]>();
+    for (const t of topics) {
+        const key = t.chapter || "未归档";
+        if (!chapters.has(key)) chapters.set(key, []);
+        chapters.get(key)!.push(t);
+    }
+    const chapterKeys = [...chapters.keys()];
+    const currentChapter = sp.chapter && chapters.has(sp.chapter) ? sp.chapter : chapterKeys[0] || "";
+    const nodes = chapters.get(currentChapter) || [];
+
+    /* 本章内的先修关系 + 分层（最长路径） */
+    const nodeIds = new Set(nodes.map((n) => n.id));
+    const innerEdges = edges.filter((e) => nodeIds.has(e.topicId) && nodeIds.has(e.prerequisiteId));
+    const depth = new Map<string, number>();
+    const prereqsOf = new Map<string, string[]>();
+    for (const e of innerEdges) {
+        if (!prereqsOf.has(e.topicId)) prereqsOf.set(e.topicId, []);
+        prereqsOf.get(e.topicId)!.push(e.prerequisiteId);
+    }
+    const depthOf = (id: string, seen = new Set<string>()): number => {
+        if (depth.has(id)) return depth.get(id)!;
+        if (seen.has(id)) return 0;
+        seen.add(id);
+        const ps = prereqsOf.get(id) || [];
+        const d = ps.length ? Math.max(...ps.map((p) => depthOf(p, seen) + 1)) : 0;
+        depth.set(id, d);
+        return d;
+    };
+    for (const n of nodes) depthOf(n.id);
+
+    const columns = new Map<number, TopicRow[]>();
+    for (const n of nodes) {
+        const d = depth.get(n.id) || 0;
+        if (!columns.has(d)) columns.set(d, []);
+        columns.get(d)!.push(n);
+    }
+    const maxDepth = Math.max(0, ...[...columns.keys()]);
+    const COL_W = 210;
+    const ROW_H = 74;
+    const NODE_W = 168;
+    const svgW = (maxDepth + 1) * COL_W + 20;
+    const svgH = Math.max(...[0, ...[...columns.values()].map((c) => c.length)]) * ROW_H + 30;
+
+    const pos = new Map<string, { x: number; y: number }>();
+    for (const [d, list] of columns) {
+        list.forEach((n, i) => pos.set(n.id, { x: 10 + d * COL_W, y: 16 + i * ROW_H }));
+    }
+
+    const selected = nodes.find((n) => n.id === sp.topic) || null;
+    const selectedPrereqs = selected
+        ? edges.filter((e) => e.topicId === selected.id).map((e) => ({
+              ...e,
+              name: topics.find((t) => t.id === e.prerequisiteId)?.name || e.prerequisiteId,
+          }))
+        : [];
+    const selectedDependents = selected
+        ? edges.filter((e) => e.prerequisiteId === selected.id).map((e) => ({
+              ...e,
+              name: topics.find((t) => t.id === e.topicId)?.name || e.topicId,
+          }))
+        : [];
+    const standardIds = (parseJson<Array<{ id: string }>>(selected?.standards || null) || []).map((s) => s.id);
+    const standards = standardIds.length
+        ? await prisma.kgStandard.findMany({ where: { id: { in: standardIds } } })
+        : [];
+
+    const link = (patch: Record<string, string | number>) => {
+        const q = new URLSearchParams({ subject, grade: String(grade), chapter: currentChapter });
+        for (const [k, v] of Object.entries(patch)) q.set(k, String(v));
+        return `/kg?${q.toString()}`;
+    };
+
+    return (
+        <div className="mx-auto max-w-[1400px] space-y-4 px-4 py-6">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h1 className="text-xl font-semibold">知识图谱</h1>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        {topics.length} 个知识点 · {chapterKeys.length} 个章节 · 数据版本 {`cn-math-taxonomy@2026.11.27`}
+                    </p>
+                </div>
+                <p className="max-w-[460px] text-xs leading-relaxed text-muted-foreground">
+                    上游数据为 AI 初稿、未经一线教师审核；先修关系与掌握标准只作线索，不作权威结论。
+                </p>
+            </div>
+
+            {/* 学科 + 年级 */}
+            <div className="space-y-2 rounded-xl border bg-card p-3">
+                <div className="flex flex-wrap gap-1.5">
+                    {SUBJECTS.map((s) => (
+                        <Link
+                            key={s.id}
+                            href={`/kg?subject=${s.id}&grade=${grade}`}
+                            className={`rounded-lg px-2.5 py-1 text-sm transition-colors ${
+                                subject === s.id ? "bg-primary text-primary-foreground" : "hover:bg-accent"
+                            }`}
+                        >
+                            {s.zh}
+                        </Link>
+                    ))}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((g) => (
+                        <Link
+                            key={g}
+                            href={`/kg?subject=${subject}&grade=${g}`}
+                            className={`rounded-md px-2 py-0.5 text-xs transition-colors ${
+                                grade === g ? "bg-accent font-medium" : "text-muted-foreground hover:bg-accent/60"
+                            }`}
+                        >
+                            {GRADE_LABEL(g)}
+                        </Link>
+                    ))}
+                </div>
+            </div>
+
+            {topics.length === 0 ? (
+                <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+                    这个学科/年级暂时没有图谱数据。
+                </div>
+            ) : (
+                <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)_320px]">
+                    {/* 章节 */}
+                    <div className="max-h-[70vh] space-y-1 overflow-auto rounded-xl border bg-card p-2">
+                        {chapterKeys.map((c) => {
+                            const list = chapters.get(c)!;
+                            const active = c === currentChapter;
+                            return (
+                                <Link
+                                    key={c}
+                                    href={link({ chapter: c })}
+                                    className={`block rounded-lg px-2.5 py-2 text-sm leading-snug transition-colors ${
+                                        active ? "bg-accent font-medium" : "hover:bg-accent/60"
+                                    }`}
+                                >
+                                    <span className="line-clamp-2">{c}</span>
+                                    <span className="mt-0.5 block text-xs text-muted-foreground">{list.length} 个知识点</span>
+                                </Link>
+                            );
+                        })}
+                    </div>
+
+                    {/* 图 */}
+                    <div className="overflow-auto rounded-xl border bg-card p-3">
+                        <div className="mb-2 text-sm font-medium">{currentChapter}</div>
+                        <svg width={svgW} height={svgH} className="min-w-full">
+                            {innerEdges.map((e, i) => {
+                                const a = pos.get(e.prerequisiteId);
+                                const b = pos.get(e.topicId);
+                                if (!a || !b) return null;
+                                return (
+                                    <line
+                                        key={i}
+                                        x1={a.x + NODE_W}
+                                        y1={a.y + 22}
+                                        x2={b.x}
+                                        y2={b.y + 22}
+                                        className={e.strength === "hard" ? "stroke-neutral-400 dark:stroke-neutral-600" : "stroke-neutral-300 dark:stroke-neutral-700"}
+                                        strokeWidth={1.5}
+                                        strokeDasharray={e.strength === "hard" ? undefined : "4 4"}
+                                    />
+                                );
+                            })}
+                            {nodes.map((n) => {
+                                const p = pos.get(n.id)!;
+                                const active = selected?.id === n.id;
+                                return (
+                                    <g key={n.id}>
+                                        <a href={link({ topic: n.id })}>
+                                            <rect
+                                                x={p.x}
+                                                y={p.y}
+                                                width={NODE_W}
+                                                height={44}
+                                                rx={8}
+                                                className={
+                                                    active
+                                                        ? "fill-neutral-100 stroke-neutral-500 dark:fill-neutral-800 dark:stroke-neutral-400"
+                                                        : "fill-white stroke-neutral-300 dark:fill-neutral-900 dark:stroke-neutral-700"
+                                                }
+                                            />
+                                            <text x={p.x + 8} y={p.y + 18} fontSize={12} className="fill-neutral-900 dark:fill-neutral-100">
+                                                {n.name.length > 13 ? `${n.name.slice(0, 13)}…` : n.name}
+                                            </text>
+                                            <text x={p.x + 8} y={p.y + 34} fontSize={10} className="fill-neutral-500 dark:fill-neutral-400">
+                                                {qCount.get(n.id) || 0} 题 · {n.type || "—"}
+                                            </text>
+                                        </a>
+                                    </g>
+                                );
+                            })}
+                        </svg>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                            实线 = 硬先修（不会就学不下去）· 虚线 = 软先修（会了更顺）· 从左到右按先修顺序排列
+                        </p>
+                    </div>
+
+                    {/* 详情 */}
+                    <div className="max-h-[70vh] space-y-3 overflow-auto rounded-xl border bg-card p-3">
+                        {!selected ? (
+                            <p className="text-sm text-muted-foreground">点中间任意一个知识点看详情。</p>
+                        ) : (
+                            <>
+                                <div>
+                                    <div className="text-base font-semibold">{selected.name}</div>
+                                    <div className="mt-1 text-xs text-muted-foreground">
+                                        {GRADE_LABEL(grade)} · {selected.semester || "—"} · {selected.type || "—"} ·{" "}
+                                        {qCount.get(selected.id) || 0} 道诊断题
+                                    </div>
+                                </div>
+                                {selected.description && (
+                                    <p className="text-sm leading-relaxed">{selected.description}</p>
+                                )}
+                                {(() => {
+                                    const criteria = parseJson<string[]>(selected.masteryCriteria) || [];
+                                    return criteria.length ? (
+                                        <div>
+                                            <div className="mb-1 text-xs font-medium text-muted-foreground">掌握标准</div>
+                                            <ul className="list-disc space-y-0.5 pl-5 text-sm">
+                                                {criteria.map((c) => (
+                                                    <li key={c}>{c}</li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    ) : null;
+                                })()}
+                                {selectedPrereqs.length > 0 && (
+                                    <div>
+                                        <div className="mb-1 text-xs font-medium text-muted-foreground">先修（为什么）</div>
+                                        <ul className="space-y-1 text-sm">
+                                            {selectedPrereqs.map((p) => (
+                                                <li key={p.prerequisiteId}>
+                                                    <Link className="underline decoration-dotted" href={link({ topic: p.prerequisiteId })}>
+                                                        {p.name}
+                                                    </Link>
+                                                    <span className="ml-1 text-xs text-muted-foreground">
+                                                        （{p.strength === "hard" ? "硬" : "软"}）
+                                                    </span>
+                                                    {p.reason && <div className="text-xs text-muted-foreground">{p.reason}</div>}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                                {selectedDependents.length > 0 && (
+                                    <div>
+                                        <div className="mb-1 text-xs font-medium text-muted-foreground">它支撑的后续</div>
+                                        <ul className="space-y-0.5 text-sm">
+                                            {selectedDependents.map((p) => (
+                                                <li key={p.topicId}>
+                                                    <Link className="underline decoration-dotted" href={link({ topic: p.topicId })}>
+                                                        {p.name}
+                                                    </Link>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                                {standards.length > 0 && (
+                                    <div>
+                                        <div className="mb-1 text-xs font-medium text-muted-foreground">对应课标</div>
+                                        <ul className="space-y-1 text-xs text-muted-foreground">
+                                            {standards.map((s) => (
+                                                <li key={s.id}>
+                                                    <span className="font-mono">{s.id}</span>
+                                                    {s.text ? `：${s.text.slice(0, 80)}${s.text.length > 80 ? "…" : ""}` : ""}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
