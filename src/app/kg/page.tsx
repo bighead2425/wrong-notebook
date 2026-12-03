@@ -1,5 +1,8 @@
 import Link from "next/link";
+import { House } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { KG_SUBJECTS, gradeLabel } from "@/lib/kg/labels";
+import { KgFilters } from "@/components/kg/quick-filters";
 
 /**
  * 【2026-12-03】知识图谱浏览（P1 第一屏）
@@ -15,28 +18,6 @@ import { prisma } from "@/lib/prisma";
  * ⚠️ 上游数据是 AI 初稿、未经教师审核（其 README 明说）⇒ 页面上必须带这句提示，
  *    不能让它看起来像权威结论。
  */
-
-export const dynamic = "force-dynamic";
-
-const SUBJECTS: Array<{ id: string; zh: string }> = [
-    { id: "math", zh: "数学" },
-    { id: "chinese", zh: "语文" },
-    { id: "english", zh: "英语" },
-    { id: "physics", zh: "物理" },
-    { id: "chemistry", zh: "化学" },
-    { id: "biology", zh: "生物" },
-    { id: "history", zh: "历史" },
-    { id: "geography", zh: "地理" },
-    { id: "morality", zh: "道德与法治" },
-    { id: "science", zh: "科学" },
-];
-
-const GRADE_LABEL = (g: number) => {
-    if (g <= 6) return `${g} 年级`;
-    if (g <= 9) return `初${g - 6}`;
-    if (g <= 12) return `高${g - 9}`;
-    return `第 ${g} 段`;
-};
 
 type TopicRow = {
     id: string;
@@ -58,13 +39,15 @@ function parseJson<T>(raw: string | null): T | null {
     }
 }
 
+export const dynamic = "force-dynamic";
+
 export default async function KgPage({
     searchParams,
 }: {
     searchParams: Promise<{ subject?: string; grade?: string; chapter?: string; topic?: string }>;
 }) {
     const sp = await searchParams;
-    const subject = SUBJECTS.some((s) => s.id === sp.subject) ? sp.subject! : "math";
+    const subject = KG_SUBJECTS.some((s) => s.id === sp.subject) ? sp.subject! : "math";
     const grade = Math.min(12, Math.max(1, Number(sp.grade) || 5));
 
     const topics = (await prisma.kgTopic.findMany({
@@ -195,7 +178,7 @@ export default async function KgPage({
                 <div>
                     <h1 className="text-xl font-semibold">知识图谱</h1>
                     <p className="mt-1 text-xs text-muted-foreground">
-                        {topics.length} 个知识点 · {chapterKeys.length} 个章节 · 数据版本 {`cn-math-taxonomy@2026.11.27`}
+                        数据版本 cn-math-taxonomy@2026.11.27
                     </p>
                 </div>
                 <p className="max-w-[460px] text-xs leading-relaxed text-muted-foreground">
@@ -203,34 +186,22 @@ export default async function KgPage({
                 </p>
             </div>
 
-            {/* 学科 + 年级 */}
-            <div className="space-y-2 rounded-xl border bg-card p-3">
-                <div className="flex flex-wrap gap-1.5">
-                    {SUBJECTS.map((s) => (
-                        <Link
-                            key={s.id}
-                            href={`/kg?subject=${s.id}&grade=${grade}`}
-                            className={`rounded-lg px-2.5 py-1 text-sm transition-colors ${
-                                subject === s.id ? "bg-primary text-primary-foreground" : "hover:bg-accent"
-                            }`}
-                        >
-                            {s.zh}
-                        </Link>
-                    ))}
+            {/* 学科 + 年级：两行标签改成两个下拉，省约 60px 高度 */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2">
+                <div className="flex items-center gap-2">
+                    <KgFilters subject={subject} grade={grade} />
+                    <span className="text-xs text-muted-foreground">
+                        {gradeLabel(grade)} · {topics.length} 个知识点 · {chapterKeys.length} 章
+                    </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                    {Array.from({ length: 12 }, (_, i) => i + 1).map((g) => (
-                        <Link
-                            key={g}
-                            href={`/kg?subject=${subject}&grade=${g}`}
-                            className={`rounded-md px-2 py-0.5 text-xs transition-colors ${
-                                grade === g ? "bg-accent font-medium" : "text-muted-foreground hover:bg-accent/60"
-                            }`}
-                        >
-                            {GRADE_LABEL(g)}
-                        </Link>
-                    ))}
-                </div>
+                <Link
+                    href="/"
+                    title="回主页"
+                    aria-label="回主页"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                    <House className="h-4 w-4" />
+                </Link>
             </div>
 
             {topics.length === 0 ? (
@@ -271,7 +242,7 @@ export default async function KgPage({
                     {/* 图 */}
                     <div className="overflow-auto rounded-xl border bg-card p-3">
                         <div className="mb-2 text-sm font-medium">
-                            {currentChapter === "__all__" ? `${GRADE_LABEL(grade)} · 全部知识点` : currentChapter}
+                            {currentChapter === "__all__" ? `${gradeLabel(grade)} · 全部知识点` : currentChapter}
                         </div>
                         <svg width={svgW} height={svgH} className="min-w-full">
                             {innerEdges.map((e, i) => {
@@ -338,7 +309,7 @@ export default async function KgPage({
                                 <div>
                                     <div className="text-base font-semibold">{selected.name}</div>
                                     <div className="mt-1 text-xs text-muted-foreground">
-                                        {GRADE_LABEL(grade)} · {selected.semester || "—"} · {selected.type || "—"} ·{" "}
+                                        {gradeLabel(grade)} · {selected.semester || "—"} · {selected.type || "—"} ·{" "}
                                         {qCount.get(selected.id) || 0} 道诊断题
                                     </div>
                                 </div>
