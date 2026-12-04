@@ -12,6 +12,7 @@ import { apiClient } from "@/lib/api-client";
 import { Switch } from "@/components/ui/switch";
 import {
     GRAIN_OPACITIES,
+    TREE_CASTS,
     MOON_COLORS,
     STAR_BRIGHTS,
     STAR_SCALES,
@@ -81,6 +82,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
         treeOpacity: 2,
         treeSpeed: 2,
         grain: 2,
+        treeCast: 2,
         starScale: 0,
         starBright: 2,
         starSpeed: 4,
@@ -139,6 +141,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
             treeOpacity: nearest(TREE_OPACITIES, cached?.treeOpacity ?? 0.55),
             treeSpeed: nearest(TREE_SPEEDS, cached?.treeSpeed ?? 8),
             grain: nearest(GRAIN_OPACITIES, cached?.grainOpacity ?? 0.06),
+            treeCast: nearest(TREE_CASTS, cached?.treeCast ?? 0.09),
             starScale: nearest(STAR_SCALES, cached?.starScale ?? 1),
             starBright: nearest(STAR_BRIGHTS, cached?.starBright ?? 1),
             starSpeed: nearest(STAR_SPEEDS, cached?.starSpeed ?? 20),
@@ -158,6 +161,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
                 treeOpacity: typeof a.treeOpacity === "number" ? nearest(TREE_OPACITIES, a.treeOpacity) : prev.treeOpacity,
                 treeSpeed: typeof a.treeSpeed === "number" ? nearest(TREE_SPEEDS, a.treeSpeed) : prev.treeSpeed,
                 grain: typeof a.grainOpacity === "number" ? nearest(GRAIN_OPACITIES, a.grainOpacity) : prev.grain,
+                treeCast: typeof a.treeCast === "number" ? nearest(TREE_CASTS, a.treeCast) : prev.treeCast,
                 starScale: typeof a.starScale === "number" ? nearest(STAR_SCALES, a.starScale) : prev.starScale,
                 starBright: typeof a.starBright === "number" ? nearest(STAR_BRIGHTS, a.starBright) : prev.starBright,
                 starSpeed: typeof a.starSpeed === "number" ? nearest(STAR_SPEEDS, a.starSpeed) : prev.starSpeed,
@@ -182,6 +186,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
                 treeOpacity: next.treeOpacity ?? TREE_OPACITIES[fx.treeOpacity],
                 treeSpeed: next.treeSpeed ?? TREE_SPEEDS[fx.treeSpeed],
                 grainOpacity: next.grainOpacity ?? GRAIN_OPACITIES[fx.grain],
+                treeCast: next.treeCast ?? TREE_CASTS[fx.treeCast],
                 starScale: next.starScale ?? STAR_SCALES[fx.starScale],
                 starBright: next.starBright ?? STAR_BRIGHTS[fx.starBright],
                 starSpeed: next.starSpeed ?? STAR_SPEEDS[fx.starSpeed],
@@ -460,6 +465,18 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
                                         onChange={(i) => {
                                             setFx((p) => ({ ...p, treeOpacity: i }));
                                             applyAndSave({ treeOpacity: TREE_OPACITIES[i] }, true);
+                                        }}
+                                    />
+                                    <SliderRow
+                                        label="树影压卡片"
+                                        valueText={`${Math.round(TREE_CASTS[fx.treeCast] * 100)}%`}
+                                        value={fx.treeCast}
+                                        max={TREE_CASTS.length - 1}
+                                        left="不压"
+                                        right="浓"
+                                        onChange={(i) => {
+                                            setFx((p) => ({ ...p, treeCast: i }));
+                                            applyAndSave({ treeCast: TREE_CASTS[i] }, true);
                                         }}
                                     />
                                     <SliderRow

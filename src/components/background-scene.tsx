@@ -94,24 +94,24 @@ interface HeroStar {
 }
 
 const HERO_STARS: HeroStar[] = [
-    { x: 12, y: 18, s: 2, o: 0.9 },
-    { x: 26, y: 34, s: 1.4 },
-    { x: 8, y: 52, s: 1.6 },
-    { x: 33, y: 66, s: 2.1, o: 0.95 },
-    { x: 19, y: 82, s: 1.5 },
-    { x: 44, y: 20, s: 1.2 },
-    { x: 38, y: 88, s: 1.8 },
-    { x: 56, y: 44, s: 1.4 },
-    { x: 62, y: 72, s: 2.2, o: 0.95 },
-    { x: 48, y: 58, s: 1.2 },
-    { x: 72, y: 88, s: 1.6 },
-    { x: 10, y: 70, s: 1.1 },
-    { x: 30, y: 8, s: 1.7 },
-    { x: 66, y: 24, s: 1.2 },
-    { x: 52, y: 34, s: 1.5 },
-    { x: 86, y: 62, s: 1.9, o: 0.9 },
-    { x: 78, y: 40, s: 1.1 },
-    { x: 4, y: 36, s: 1.3 },
+    { x: 12, y: 16, s: 1.1, o: 0.9 },
+    { x: 26, y: 30, s: 0.8 },
+    { x: 8, y: 44, s: 0.9 },
+    { x: 33, y: 52, s: 1.2, o: 0.95 },
+    { x: 19, y: 22, s: 0.8 },
+    { x: 44, y: 18, s: 0.7 },
+    { x: 38, y: 40, s: 1.0 },
+    { x: 56, y: 36, s: 0.8 },
+    { x: 62, y: 56, s: 1.2, o: 0.95 },
+    { x: 48, y: 48, s: 0.7 },
+    { x: 72, y: 26, s: 0.9 },
+    { x: 10, y: 34, s: 0.6 },
+    { x: 30, y: 8, s: 1.0 },
+    { x: 66, y: 14, s: 0.7 },
+    { x: 52, y: 28, s: 0.8 },
+    { x: 86, y: 46, s: 1.0, o: 0.9 },
+    { x: 78, y: 34, s: 0.6 },
+    { x: 4, y: 26, s: 0.7 },
 ];
 
 /** 树影大小五档 */
@@ -137,6 +137,15 @@ const LEGACY_TREE_OPACITIES = [0.05, 0.08, 0.11, 0.15, 0.2] as const;
  *  快档明确可见；慢档仍有"微风"的安静感。摆幅放大后羽化带同步加宽
  *  （70→110）重切素材，接缝错位仍藏在羽化带里。 */
 export const TREE_SPEEDS = [3, 5, 8, 13, 20] as const;
+/**
+ * 【2026-12-05】树影"落在卡片上"的浓度五档（0 = 只在背景，不压卡片）。
+ *
+ * 背景层在 `z-index:-1`，卡片不透明 ⇒ 影子被卡片挖洞，看起来像垫在后面的一张图。
+ * 加一层**盖在内容之上**的同款影子（`mix-blend-mode: multiply`），
+ * 让光真的落在纸和卡片上；浓度封顶 18%，再大就压字。
+ */
+export const TREE_CASTS = [0, 0.05, 0.09, 0.13, 0.18] as const;
+
 /** 纸纹深浅五档 */
 export const GRAIN_OPACITIES = [0.03, 0.05, 0.07, 0.1, 0.13] as const;
 
@@ -169,6 +178,8 @@ export interface EffectSettings {
     starScale: number;
     starBright: number;
     starSpeed: number;
+    /** 树影压在卡片上的浓度（0 = 不压） */
+    treeCast?: number;
     /** 月亮档位（0..4）：皎白 → 血月。存档位不存色值 —— 浏览器会把
      *  oklch 归一化成 rgb，字符串比不回来，刷新后滑条就对不上了。 */
     moonTint: number;
@@ -180,6 +191,7 @@ export const EFFECT_DEFAULTS: EffectSettings = {
     treeOpacity: 0.55,
     treeSpeed: 8,
     grainOpacity: 0.06,
+    treeCast: 0.09,
     starScale: 1,
     starBright: 1,
     starSpeed: 20,
@@ -222,6 +234,7 @@ export function applyBackgroundEffects(s?: Partial<EffectSettings>) {
         treeOpacity: s?.treeOpacity ?? EFFECT_DEFAULTS.treeOpacity,
         treeSpeed: s?.treeSpeed ?? EFFECT_DEFAULTS.treeSpeed,
         grainOpacity: s?.grainOpacity ?? EFFECT_DEFAULTS.grainOpacity,
+        treeCast: s?.treeCast ?? EFFECT_DEFAULTS.treeCast,
         starScale: s?.starScale ?? EFFECT_DEFAULTS.starScale,
         starBright: s?.starBright ?? EFFECT_DEFAULTS.starBright,
         starSpeed: s?.starSpeed ?? EFFECT_DEFAULTS.starSpeed,
@@ -238,6 +251,7 @@ export function applyBackgroundEffects(s?: Partial<EffectSettings>) {
     set("--tree-opacity", String(normalizeTreeOpacity(v.treeOpacity)));
     set("--tree-dur", `${v.treeSpeed}s`);
     set("--grain-opacity", String(v.grainOpacity));
+    set("--tree-cast", String(v.treeCast ?? EFFECT_DEFAULTS.treeCast));
     set("--star-scale", String(v.starScale));
     set("--star-bright", String(v.starBright));
     set("--star-dur", `${v.starSpeed}s`);
@@ -255,90 +269,105 @@ export function BackgroundScene() {
         return () => document.removeEventListener("visibilitychange", sync);
     }, []);
 
+    /* 三块碎片在"背景层"和"压卡片层"各画一遍：同一套位置与摆动，视觉上完全重合 */
+    const pieces = TREE_PIECES.map((p) => (
+        <img
+            key={p.src}
+            src={p.src}
+            alt=""
+            draggable={false}
+            className="tree-piece"
+            style={
+                {
+                    left: `${p.left}%`,
+                    width: `${p.width}%`,
+                    animationDuration: `calc(var(--tree-dur) * ${p.dur})`,
+                    "--from": `${p.from}deg`,
+                    "--to": `${p.to}deg`,
+                } as CSSProperties
+            }
+        />
+    ));
+
     return (
-        /* aria-hidden：纯装饰，读屏软件不该念它 */
-        <div className="bg-scene" aria-hidden="true">
-            <div className="bg-tree">
-                {/* 三块碎片各自摆动（空空的分层摆动设计）；left/width/摆幅/时长见 TREE_PIECES */}
-                <div className="tree-photo">
-                    {TREE_PIECES.map((p) => (
-                        <img
-                            key={p.src}
-                            src={p.src}
-                            alt=""
-                            draggable={false}
-                            className="tree-piece"
-                            style={
-                                {
-                                    left: `${p.left}%`,
-                                    width: `${p.width}%`,
-                                    animationDuration: `calc(var(--tree-dur) * ${p.dur})`,
-                                    "--from": `${p.from}deg`,
-                                    "--to": `${p.to}deg`,
-                                } as CSSProperties
-                            }
+        <>
+            {/* aria-hidden：纯装饰，读屏软件不该念它 */}
+            <div className="bg-scene" aria-hidden="true">
+                {/* 深色夜空：夜蓝黑 → 暖黑，替代原来一整片 #161512 */}
+                <div className="bg-sky" />
+
+                <div className="bg-tree">
+                    <div className="tree-photo">{pieces}</div>
+                    {/* 参考图底部那道横向柔影：像虚焦的桌面边缘 */}
+                    <div className="bg-horizon" />
+                </div>
+
+                <div className="bg-grain" />
+
+                <div className="bg-stars-wrap">
+                    <div className="bg-stars bg-stars-a" />
+                    <div className="bg-stars bg-stars-b" />
+                </div>
+
+                {/* 主角星：暖白小点，靠大小与明暗出层次，常亮不闪烁 */}
+                <div className="bg-hero-stars">
+                    {HERO_STARS.map((st, i) => (
+                        <span
+                            key={i}
+                            className="hero-star"
+                            style={{
+                                left: `${st.x}%`,
+                                top: `${st.y}%`,
+                                width: `calc(${st.s * 2}px * var(--star-scale))`,
+                                height: `calc(${st.s * 2}px * var(--star-scale))`,
+                                background: STAR_INK,
+                                borderRadius: "50%",
+                                opacity: st.o ?? 0.82,
+                            }}
                         />
                     ))}
                 </div>
-                {/* 参考图底部那道横向柔影：像虚焦的桌面边缘 */}
-                <div className="bg-horizon" />
-            </div>
 
-            <div className="bg-grain" />
-
-            <div className="bg-stars-wrap">
-                <div className="bg-stars bg-stars-a" />
-                <div className="bg-stars bg-stars-b" />
-            </div>
-
-            {/* 主角星：暖白小点，靠大小与明暗出层次，常亮不闪烁 */}
-            <div className="bg-hero-stars">
-                {HERO_STARS.map((st, i) => (
-                    <span
-                        key={i}
-                        className="hero-star"
-                        style={{
-                            left: `${st.x}%`,
-                            top: `${st.y}%`,
-                            /* 每颗星的半径直接乘滑条档位 */
-                            width: `calc(${st.s * 2}px * var(--star-scale))`,
-                            height: `calc(${st.s * 2}px * var(--star-scale))`,
-                            background: STAR_INK,
-                            borderRadius: "50%",
-                            opacity: st.o ?? 0.82,
-                        }}
-                    />
-                ))}
+                {/*
+                 * 弯月：**缺口朝左**（蛾眉月，傍晚西方天空真实可见的朝向）。
+                 * 三层：月晕 → 月牙本体（遮罩挖出）→ 球面明暗。
+                 */}
+                <div className="bg-moon">
+                    <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <defs>
+                            <radialGradient id="bg-moon-halo">
+                                <stop offset="0%" stopColor="var(--moon-color)" stopOpacity="0.26" />
+                                <stop offset="34%" stopColor="var(--moon-color)" stopOpacity="0.1" />
+                                <stop offset="62%" stopColor="var(--moon-color)" stopOpacity="0.035" />
+                                <stop offset="100%" stopColor="var(--moon-color)" stopOpacity="0" />
+                            </radialGradient>
+                            <linearGradient id="bg-moon-sheen" x1="0.15" y1="0.08" x2="0.9" y2="0.95">
+                                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.5" />
+                                <stop offset="42%" stopColor="#ffffff" stopOpacity="0.1" />
+                                <stop offset="100%" stopColor="#000000" stopOpacity="0.24" />
+                            </linearGradient>
+                            <mask id="bg-moon-crescent">
+                                <circle cx="50" cy="50" r="30" fill="#ffffff" />
+                                <circle cx="37" cy="50" r="29" fill="#000000" />
+                            </mask>
+                        </defs>
+                        <circle cx="50" cy="50" r="50" fill="url(#bg-moon-halo)" />
+                        <circle cx="50" cy="50" r="30" fill="var(--moon-color)" mask="url(#bg-moon-crescent)" />
+                        <circle cx="50" cy="50" r="30" fill="url(#bg-moon-sheen)" mask="url(#bg-moon-crescent)" />
+                    </svg>
+                </div>
             </div>
 
             {/*
-             * 弯月：**缺口朝左**（蛾眉月，傍晚西方天空真实可见的朝向）。
-             * 三层：月晕 → 月牙本体（遮罩挖出）→ 球面明暗。挖空圆 cx=37 让月牙更细。
+             * 【2026-12-05】压卡片层：盖在内容之上、multiply 混合、pointer-events:none。
+             * 必须与 .bg-scene 平级（不能在它里面）—— .bg-scene 有 z-index:-1，
+             * 它的子元素再怎么设 z-index 也逃不出那个层叠上下文。
              */}
-            <div className="bg-moon">
-                <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                    <defs>
-                        <radialGradient id="bg-moon-halo">
-                            <stop offset="0%" stopColor="var(--moon-color)" stopOpacity="0.26" />
-                            <stop offset="34%" stopColor="var(--moon-color)" stopOpacity="0.1" />
-                            <stop offset="62%" stopColor="var(--moon-color)" stopOpacity="0.035" />
-                            <stop offset="100%" stopColor="var(--moon-color)" stopOpacity="0" />
-                        </radialGradient>
-                        <linearGradient id="bg-moon-sheen" x1="0.15" y1="0.08" x2="0.9" y2="0.95">
-                            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.5" />
-                            <stop offset="42%" stopColor="#ffffff" stopOpacity="0.1" />
-                            <stop offset="100%" stopColor="#000000" stopOpacity="0.24" />
-                        </linearGradient>
-                        <mask id="bg-moon-crescent">
-                            <circle cx="50" cy="50" r="30" fill="#ffffff" />
-                            <circle cx="37" cy="50" r="29" fill="#000000" />
-                        </mask>
-                    </defs>
-                    <circle cx="50" cy="50" r="50" fill="url(#bg-moon-halo)" />
-                    <circle cx="50" cy="50" r="30" fill="var(--moon-color)" mask="url(#bg-moon-crescent)" />
-                    <circle cx="50" cy="50" r="30" fill="url(#bg-moon-sheen)" mask="url(#bg-moon-crescent)" />
-                </svg>
+            <div className="bg-cast" aria-hidden="true">
+                <div className="bg-tree">
+                    <div className="tree-photo">{pieces}</div>
+                </div>
             </div>
-        </div>
+        </>
     );
 }

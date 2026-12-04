@@ -618,7 +618,7 @@ function HomeContent() {
                             <Link href="/batch">
                                 <Button
                                     variant="outline"
-                                    className="group relative h-14 w-full flex-col gap-0.5 overflow-hidden px-1 text-xs sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/40 dark:hover:bg-sky-950/60"
+                                    className="group relative h-14 w-full flex-col gap-0.5 overflow-hidden px-1 text-xs sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm bg-card hover:bg-accent"
                                 >
                                     <span aria-hidden className="pointer-events-none absolute inset-x-3 top-0 h-[2px] bg-sky-500/60" />
                                     <Upload aria-hidden className="pointer-events-none absolute -bottom-3 -right-3 size-16 rotate-12 text-blue-600/20 dark:text-blue-300/15 transition-transform duration-300 group-hover:scale-110"
@@ -629,7 +629,7 @@ function HomeContent() {
                             </Link>
                             <Button
                                 variant="outline"
-                                className="group relative h-14 flex-col gap-0.5 overflow-hidden px-1 text-xs sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/40 dark:hover:bg-teal-950/60"
+                                className="group relative h-14 flex-col gap-0.5 overflow-hidden px-1 text-xs sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm bg-card hover:bg-accent"
                                 title={
                                     isScreenshotSupported()
                                         ? L("抓取屏幕或某个标签页", "Capture the screen or a tab")
@@ -654,7 +654,7 @@ function HomeContent() {
                             <Link href="/tags">
                                 <Button
                                     variant="outline"
-                                    className="group relative h-14 w-full flex-col gap-0.5 overflow-hidden px-1 text-xs sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/40 dark:hover:bg-violet-950/60"
+                                    className="group relative h-14 w-full flex-col gap-0.5 overflow-hidden px-1 text-xs sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm bg-card hover:bg-accent"
                                 >
                                     <span aria-hidden className="pointer-events-none absolute inset-x-3 top-0 h-[2px] bg-violet-500/60" />
                                     <Tags aria-hidden className="pointer-events-none absolute -bottom-3 -right-3 size-16 rotate-12 text-violet-600/20 dark:text-violet-300/15 transition-transform duration-300 group-hover:scale-110"
@@ -666,7 +666,7 @@ function HomeContent() {
                             <Link href="/scan">
                                 <Button
                                     variant="outline"
-                                    className="group relative h-14 w-full flex-col gap-0.5 overflow-hidden px-1 text-xs sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/60"
+                                    className="group relative h-14 w-full flex-col gap-0.5 overflow-hidden px-1 text-xs sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm bg-card hover:bg-accent"
                                 >
                                     <span aria-hidden className="pointer-events-none absolute inset-x-3 top-0 h-[2px] bg-emerald-500/60" />
                                     <QrCode aria-hidden className="pointer-events-none absolute -bottom-3 -right-3 size-16 rotate-12 text-emerald-600/20 dark:text-emerald-300/15 transition-transform duration-300 group-hover:scale-110"
@@ -695,7 +695,7 @@ function HomeContent() {
                             </div>
                             <Link
                                 href="/notebooks"
-                                className="group relative flex items-center justify-center gap-2 overflow-hidden rounded-lg border px-3 py-3 transition-colors hover:bg-accent/40 sm:py-4 lg:gap-3 lg:py-5 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-950/60"
+                                className="group relative flex items-center justify-center gap-2 overflow-hidden rounded-lg border px-3 py-3 transition-colors hover:bg-accent/40 sm:py-4 lg:gap-3 lg:py-5 bg-card hover:bg-accent"
                             >
                                 <span aria-hidden className="pointer-events-none absolute inset-x-3 top-0 h-[2px] bg-amber-500/60" />
                                 <BookOpen aria-hidden className="pointer-events-none absolute -bottom-5 -right-4 h-24 w-24 rotate-12 text-amber-600/20 dark:text-amber-300/15 transition-transform duration-300 group-hover:scale-110" />

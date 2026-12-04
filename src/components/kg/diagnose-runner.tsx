@@ -268,7 +268,7 @@ export function DiagnoseRunner({ targetId, targetName }: { targetId: string; tar
                 <button
                     onClick={() => void submit()}
                     disabled={!input.trim() || busy}
-                    className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-40"
+                    className="rounded-lg bg-brand px-4 py-2 text-sm text-brand-foreground disabled:opacity-40"
                 >
                     {busy ? "判分中…" : "提交"}
                 </button>

@@ -354,7 +354,7 @@ export default async function KgPage({
                                         </Link>
                                         <Link
                                             href={`/kg/diagnose?target=${selected.id}`}
-                                            className="inline-flex items-center rounded-lg border px-3 py-1.5 text-xs hover:bg-accent"
+                                            className="inline-flex items-center rounded-lg bg-brand px-3 py-1.5 text-xs text-brand-foreground"
                                         >
                                             诊断（查根因）
                                         </Link>

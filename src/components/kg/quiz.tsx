@@ -179,7 +179,7 @@ export function KgQuiz({ topicName, questions }: { topicName: string; questions:
                 <button
                     onClick={submit}
                     disabled={!input.trim()}
-                    className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-40"
+                    className="rounded-lg bg-brand px-4 py-2 text-sm text-brand-foreground disabled:opacity-40"
                 >
                     提交
                 </button>

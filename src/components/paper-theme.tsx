@@ -82,6 +82,8 @@ export interface Appearance {
     treeOpacity?: number;
     treeSpeed?: number;
     grainOpacity?: number;
+    /** 【2026-12-05】树影压在卡片上的浓度（0 = 只在背景，不压卡片） */
+    treeCast?: number;
     /* —— 深色：星点 3 项 + 月亮 1 项 —— */
     starScale?: number;
     starBright?: number;
@@ -119,6 +121,7 @@ export function applyAppearance(a?: Appearance | null) {
         treeOpacity: a?.treeOpacity,
         treeSpeed: a?.treeSpeed,
         grainOpacity: a?.grainOpacity,
+        treeCast: a?.treeCast,
         starScale: a?.starScale,
         starBright: a?.starBright,
         starSpeed: a?.starSpeed,
@@ -135,6 +138,7 @@ export function applyAppearance(a?: Appearance | null) {
                 treeOpacity: a?.treeOpacity,
                 treeSpeed: a?.treeSpeed,
                 grainOpacity: a?.grainOpacity,
+                treeCast: a?.treeCast,
                 starScale: a?.starScale,
                 starBright: a?.starBright,
                 starSpeed: a?.starSpeed,
