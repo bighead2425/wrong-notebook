@@ -345,12 +345,20 @@ export default async function KgPage({
                                         {gradeLabel(grade)} · {selected.semester || "—"} · {selected.type || "—"} ·{" "}
                                         {qCount.get(selected.id) || 0} 道诊断题
                                     </div>
-                                    <Link
-                                        href={`/kg/practice?topic=${selected.id}`}
-                                        className="mt-2 inline-flex items-center rounded-lg border px-3 py-1.5 text-xs hover:bg-accent"
-                                    >
-                                        练一练（{Math.min(4, qCount.get(selected.id) || 0)} 题）
-                                    </Link>
+                                    <div className="mt-2 flex flex-wrap gap-2">
+                                        <Link
+                                            href={`/kg/practice?topic=${selected.id}`}
+                                            className="inline-flex items-center rounded-lg border px-3 py-1.5 text-xs hover:bg-accent"
+                                        >
+                                            练一练（{Math.min(4, qCount.get(selected.id) || 0)} 题）
+                                        </Link>
+                                        <Link
+                                            href={`/kg/diagnose?target=${selected.id}`}
+                                            className="inline-flex items-center rounded-lg border px-3 py-1.5 text-xs hover:bg-accent"
+                                        >
+                                            诊断（查根因）
+                                        </Link>
+                                    </div>
                                 </div>
                                 {selected.description && (
                                     <p className="text-sm leading-relaxed">{selected.description}</p>

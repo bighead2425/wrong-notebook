@@ -1054,3 +1054,39 @@ model KgMeta {
   counts      String?
   importedAt  DateTime @default(now())
 }
+
+/// 诊断会话（一次从目标点出发的自适应考察）
+model KgDiagSession {
+  id        String   @id @default(cuid())
+  /// 谁做的（共享数据下只作署名；空 = 未登录/后台）
+  userId    String?
+  targetId  String
+  /// DiagSession 的 JSON（引擎状态，纯数据）
+  state     String
+  /// 本次会涉及的知识点范围（JSON 数组），用于重建图，避免每次全量加载
+  scope     String
+  status    String   @default("active")
+  /// 结束后的报告（JSON）
+  report    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([targetId])
+  @@index([status])
+}
+
+/// 作答流水（练习与诊断共用；以后算掌握度也靠它）
+model KgAttempt {
+  id         String   @id @default(cuid())
+  sessionId  String?
+  userId     String?
+  topicId    String
+  questionId String
+  verdict    String
+  /// practice | diagnose
+  source     String   @default("diagnose")
+  createdAt  DateTime @default(now())
+
+  @@index([topicId])
+  @@index([createdAt])
+}
