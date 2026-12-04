@@ -108,6 +108,25 @@ export default async function KgPage({
         chapters.get(key)!.push(t);
     }
     const chapterKeys = [...chapters.keys()];
+    /* 北师大版本按「册 → 单元号」排序；人教版保持原顺序（它本身就是教材顺序） */
+    const CN_NUM: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+    const unitMeta = new Map<string, { term: string; num: number }>();
+    for (const e of editionEntries) {
+        const u = e.unit || "未归档";
+        if (!unitMeta.has(u)) {
+            const m = /第([一二三四五六七八九十]+)单元/.exec(u);
+            unitMeta.set(u, { term: e.term || "", num: m ? CN_NUM[m[1]] ?? 99 : 99 });
+        }
+    }
+    const displayChapterKeys =
+        edition === "renjiao"
+            ? chapterKeys
+            : [...chapterKeys].sort((a, b) => {
+                  const A = unitMeta.get(a);
+                  const B = unitMeta.get(b);
+                  const byTerm = (A?.term || "").localeCompare(B?.term || "");
+                  return byTerm !== 0 ? byTerm : (A?.num ?? 99) - (B?.num ?? 99);
+              });
     /**
      * 【2026-12-03】默认落在**知识点最多的章节**，而不是第一章节。
      * 原因：第一章节常常只有 1 个知识点（如「观察简单组合体」），
@@ -243,9 +262,9 @@ export default async function KgPage({
                             }`}
                         >
                             <span>全部知识点</span>
-                            <span className="mt-0.5 block text-xs text-muted-foreground">{topics.length} 个 · 全年级</span>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">{visibleTopics.length} 个 · 全年级</span>
                         </Link>
-                        {chapterKeys.map((c) => {
+                        {displayChapterKeys.map((c) => {
                             const list = chapters.get(c)!;
                             const active = c === currentChapter;
                             return (
