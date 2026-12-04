@@ -3,6 +3,7 @@ import { House } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { KG_SUBJECTS, gradeLabel } from "@/lib/kg/labels";
 import { KgFilters } from "@/components/kg/quick-filters";
+import { KgGraph } from "@/components/kg/graph";
 
 /**
  * 【2026-12-03】知识图谱浏览（P1 第一屏）
@@ -207,10 +208,39 @@ export default async function KgPage({
         : [];
 
     const link = (patch: Record<string, string | number>) => {
-        const q = new URLSearchParams({ subject, grade: String(grade), chapter: currentChapter });
+        /* 带 edition：否则从北师大视图点任意链接都会掉回人教版（2026-12-04 报的 bug） */
+        const q = new URLSearchParams({ subject, grade: String(grade), edition, chapter: currentChapter });
         for (const [k, v] of Object.entries(patch)) q.set(k, String(v));
         return `/kg?${q.toString()}`;
     };
+
+    /* 图数据：坐标在服务端算好，客户端只负责画与跳转（避免整页刷新导致树影重绘） */
+    const graphNodes = nodes.map((n) => {
+        const at = pos.get(n.id)!;
+        return {
+            id: n.id,
+            name: n.name,
+            type: n.type,
+            q: qCount.get(n.id) || 0,
+            x: at.x,
+            y: at.y,
+            active: selected?.id === n.id,
+        };
+    });
+    const graphEdges = innerEdges
+        .map((e) => {
+            const a = pos.get(e.prerequisiteId);
+            const b = pos.get(e.topicId);
+            if (!a || !b) return null;
+            return { x1: a.x + NODE_W, y1: a.y + 22, x2: b.x, y2: b.y + 22, hard: e.strength === "hard" };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+    const graphQuery = new URLSearchParams({
+        subject,
+        grade: String(grade),
+        edition,
+        chapter: currentChapter,
+    }).toString();
 
     return (
         <div className="mx-auto max-w-[1400px] space-y-4 px-4 py-6">
@@ -287,54 +317,14 @@ export default async function KgPage({
                         <div className="mb-2 text-sm font-medium">
                             {currentChapter === "__all__" ? `${gradeLabel(grade)} · 全部知识点` : currentChapter}
                         </div>
-                        <svg width={svgW} height={svgH} className="min-w-full">
-                            {innerEdges.map((e, i) => {
-                                const a = pos.get(e.prerequisiteId);
-                                const b = pos.get(e.topicId);
-                                if (!a || !b) return null;
-                                return (
-                                    <line
-                                        key={i}
-                                        x1={a.x + NODE_W}
-                                        y1={a.y + 22}
-                                        x2={b.x}
-                                        y2={b.y + 22}
-                                        className={e.strength === "hard" ? "stroke-neutral-400 dark:stroke-neutral-600" : "stroke-neutral-300 dark:stroke-neutral-700"}
-                                        strokeWidth={1.5}
-                                        strokeOpacity={e.strength === "hard" ? 0.85 : 0.45}
-                                        strokeDasharray={e.strength === "hard" ? undefined : "4 4"}
-                                    />
-                                );
-                            })}
-                            {nodes.map((n) => {
-                                const p = pos.get(n.id)!;
-                                const active = selected?.id === n.id;
-                                return (
-                                    <g key={n.id}>
-                                        <a href={link({ topic: n.id })}>
-                                            <rect
-                                                x={p.x}
-                                                y={p.y}
-                                                width={NODE_W}
-                                                height={44}
-                                                rx={8}
-                                                className={
-                                                    active
-                                                        ? "fill-neutral-100 stroke-neutral-500 dark:fill-neutral-800 dark:stroke-neutral-400"
-                                                        : "fill-white stroke-neutral-300 dark:fill-neutral-900 dark:stroke-neutral-700"
-                                                }
-                                            />
-                                            <text x={p.x + 8} y={p.y + 18} fontSize={12} className="fill-neutral-900 dark:fill-neutral-100">
-                                                {n.name.length > 13 ? `${n.name.slice(0, 13)}…` : n.name}
-                                            </text>
-                                            <text x={p.x + 8} y={p.y + 34} fontSize={10} className="fill-neutral-500 dark:fill-neutral-400">
-                                                {qCount.get(n.id) || 0} 题 · {n.type || "—"}
-                                            </text>
-                                        </a>
-                                    </g>
-                                );
-                            })}
-                        </svg>
+                        <KgGraph
+                            width={svgW}
+                            height={svgH}
+                            nodeW={NODE_W}
+                            nodes={graphNodes}
+                            edges={graphEdges}
+                            query={graphQuery}
+                        />
                         <p className="mt-2 text-xs text-muted-foreground">
                             实线 = 硬先修（不会就学不下去）· 虚线 = 软先修（会了更顺）· 从左到右按先修顺序排列
                             {currentChapter === "__all__"
