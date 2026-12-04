@@ -704,7 +704,7 @@ function HomeContent() {
                             </Link>
                             <Link
                                 href="/insights/write"
-                                className="group relative flex items-center justify-center gap-2 overflow-hidden rounded-lg border px-3 py-3 transition-colors hover:bg-accent/40 sm:py-4 lg:gap-3 lg:py-5 bg-lime-50 hover:bg-lime-100 dark:bg-lime-950/40 dark:hover:bg-lime-950/60"
+                                className="group relative flex items-center justify-center gap-2 overflow-hidden rounded-lg border px-3 py-3 transition-colors hover:bg-accent/40 sm:py-4 lg:gap-3 lg:py-5 bg-card hover:bg-accent"
                             >
                                 <span aria-hidden className="pointer-events-none absolute inset-x-3 top-0 h-[2px] bg-lime-500/60" />
                                 <Sprout aria-hidden className="pointer-events-none absolute -bottom-5 -right-4 h-24 w-24 rotate-12 text-lime-600/20 dark:text-lime-300/15 transition-transform duration-300 group-hover:scale-110" />

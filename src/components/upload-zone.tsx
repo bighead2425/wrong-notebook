@@ -224,8 +224,8 @@ export function UploadZone({ onImageSelect, isAnalyzing, onManualInput, compact 
             <>
             <div
                 {...getRootProps({ onClick: (e) => { e.stopPropagation(); scannerRef.current?.openCamera(); } })}
-                className={`group relative flex h-full min-h-[104px] cursor-pointer flex-col items-center justify-center gap-1.5 overflow-hidden rounded-lg border border-primary/25 bg-primary/5 px-3 py-6 text-center transition-colors hover:bg-primary/10 ${
-                    isDragActive ? "border-primary bg-primary/10" : ""
+                className={`group relative flex h-full min-h-[104px] cursor-pointer flex-col items-center justify-center gap-1.5 overflow-hidden rounded-lg border border-brand/25 bg-brand-soft px-3 py-6 text-center transition-colors hover:brightness-95 ${
+                    isDragActive ? "border-brand bg-brand-soft brightness-95" : ""
                 }`}
             >
                 {/* 【2026-10-20 第 2 条】与上面四个快捷同一套语言：

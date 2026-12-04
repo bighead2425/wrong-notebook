@@ -191,7 +191,7 @@ export const EFFECT_DEFAULTS: EffectSettings = {
     treeOpacity: 0.55,
     treeSpeed: 8,
     grainOpacity: 0.06,
-    treeCast: 0.09,
+    treeCast: 0.05,
     starScale: 1,
     starBright: 1,
     starSpeed: 20,

@@ -1731,7 +1731,7 @@ html[data-bg="on"].dark .bg-sky {
   pointer-events: none;
   user-select: none;
   mix-blend-mode: multiply;
-  opacity: var(--tree-cast, 0.09);
+  opacity: var(--tree-cast, 0.05);
 }
 html[data-bg="on"]:not(.dark) .bg-cast {
   display: block;
@@ -1953,13 +1953,12 @@ html[data-bg="on"].dark .bg-moon {
  * 颜色由 `--moon-color` 控制（皎白 → 淡黄 → 暖金 → 浅橙 → 血月）。
  */
 .bg-moon {
-  /* 【2026-12-05】位置从右上挪到**右下低空**：右上角长期被卡片占着（月亮被挡掉一半，
-     像贴纸），右下角通常是空的，而且"低空的月"本身成立。
-     尺寸不缩反放：13vmin / 76~108px —— 空空担心"太小看不到"。 */
+  /* 【2026-12-05】试过右下低空（v193），空空反馈"太低、看不到" ⇒ 回到右上高位。
+     尺寸保持放大后的 13vmin / 76~108px，不缩回去。 */
   --moon-size: 13vmin;
   position: absolute;
-  right: 5%;
-  bottom: 6%;
+  right: 7%;
+  top: 7%;
   width: var(--moon-size);
   height: var(--moon-size);
   min-width: 76px;
