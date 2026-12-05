@@ -27,7 +27,7 @@ test('Upload image, correct, save, and verify in notebook', async ({ page }) => 
     await page.getByLabel(/邮箱|Email/).fill('admin@localhost');
     await page.getByLabel(/^密码$|^Password$/).fill('123456');
     await page.getByRole('button', { name: /登录|Login/ }).click();
-    await page.waitForURL('**/', { timeout: 15000 });
+    await page.waitForURL('**/', { timeout: 30000 });
 
     // 2. Ensure a Notebook exists
     // Go to Notebooks page

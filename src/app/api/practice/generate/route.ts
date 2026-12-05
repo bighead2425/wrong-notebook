@@ -6,6 +6,7 @@ import { getAIService } from "@/lib/ai";
 import { notFound, internalError, unauthorized } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 import { subjectLabel } from "@/lib/notebook-fields";
+import { resolveDataUser } from "@/lib/data-owner";
 
 const logger = createLogger('api:practice:generate');
 
@@ -19,8 +20,17 @@ export async function POST(req: Request) {
     try {
         const { errorItemId, language, difficulty } = await req.json();
 
-        const errorItemWithSubject = await prisma.errorItem.findUnique({
-            where: { id: errorItemId },
+        /**
+         * 【2026-12-05 审计修复】**按 id 取题必须带归属。**
+         * 原来只校验"登录"，任何账号都能拿任意题去生成相似题 —— 不写库，
+         * 但会消耗 AI 额度，也能借此探测别人的题目内容（生成结果会泄题）。
+         * 归属按"数据主人"算（一个软件 = 一个孩子，见 lib/data-owner.ts）。
+         */
+        const dataUser = await resolveDataUser(session);
+        if (!dataUser) return unauthorized("User not found");
+
+        const errorItemWithSubject = await prisma.errorItem.findFirst({
+            where: { id: errorItemId, userId: dataUser.id },
             /* 【2026-11-01】把标签关系一起取 —— 知识点的真源是 `tags`，不是那列废弃的 */
             include: { notebook: true, tags: true }
         });

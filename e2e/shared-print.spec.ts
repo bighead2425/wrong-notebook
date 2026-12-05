@@ -58,7 +58,7 @@ test.describe('共享打印链路', () => {
         });
 
         await page.goto('/login');
-        await page.locator('input[name="email"]').fill('admin@localhost');
+        await page.locator('input[name="username"]').fill('admin@localhost');
         await page.locator('input[name="password"]').fill('123456');
         await page.locator('button[type="submit"]').click();
         await page.waitForURL('**/', { timeout: 20_000 });

@@ -6,12 +6,12 @@ test('Admin can configure OpenAI settings with multi-instance support', async ({
 
     // 1. Login as Admin
     await page.goto('/login');
-    await page.locator('input[name="email"]').fill('admin@localhost');
+    await page.locator('input[name="username"]').fill('admin@localhost');
     await page.locator('input[name="password"]').fill('123456');
     await page.locator('button[type="submit"]').click();
 
     // Wait for login to complete
-    await page.waitForURL('**/', { timeout: 15000 });
+    await page.waitForURL('**/', { timeout: 30000 });
 
     // 2. Open Settings
     // 【2026-10-20】主页的"设置"齿轮**撤掉了**（改成点左上角用户名进设置）

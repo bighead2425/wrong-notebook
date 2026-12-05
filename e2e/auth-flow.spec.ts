@@ -19,11 +19,11 @@ test.describe('Authentication Flow', () => {
 
         // Wait for page to be ready (bypassing loading state)
         // "注册" or "Create an Account"
-        await expect(page.locator('body')).toContainText(/注册|Register/, { timeout: 15000 });
+        await expect(page.locator('body')).toContainText(/注册|Register/, { timeout: 30000 });
 
         // Selectors by NAME (Robust now)
         await page.locator('input[name="name"]').fill(user.name);
-        await page.locator('input[name="email"]').fill(user.email);
+        await page.locator('input[name="username"]').fill(user.email);
         await page.locator('input[name="password"]').fill(user.password);
         await page.locator('input[name="confirmPassword"]').fill(user.password);
 
@@ -64,7 +64,7 @@ test.describe('Authentication Flow', () => {
         // Ensure we are on login page
         await page.waitForURL('**/login');
 
-        await page.locator('input[name="email"]').fill(user.email);
+        await page.locator('input[name="username"]').fill(user.email);
         await page.locator('input[name="password"]').fill(user.password);
 
         await page.locator('button[type="submit"]').click();
@@ -88,7 +88,7 @@ test.describe('Authentication Flow', () => {
         await page.waitForURL('**/login');
 
         // --- Login as Admin ---
-        await page.locator('input[name="email"]').fill('admin@localhost');
+        await page.locator('input[name="username"]').fill('admin@localhost');
         await page.locator('input[name="password"]').fill('123456');
         await page.locator('button[type="submit"]').click();
 

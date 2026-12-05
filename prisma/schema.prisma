@@ -357,6 +357,9 @@ model PracticeRecord {
   isCorrect  Boolean?
 
   createdAt DateTime @default(now())
+
+  /// 【2026-12-05】统计接口按 userId + 时间窗查，原来 0 索引（全表扫）
+  @@index([userId, createdAt])
 }
 
 // ============================================================================
