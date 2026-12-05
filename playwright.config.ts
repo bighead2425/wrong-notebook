@@ -22,6 +22,16 @@ export default defineConfig({
     use: {
         baseURL: 'http://127.0.0.1:3000',
         trace: 'on-first-retry',
+        /**
+         * 【2026-12-05】CI 改用**系统自带 Chrome**（`channel: 'chrome'`）。
+         *
+         * 原因：GitHub runner 的 Playwright CDN 连接不稳定，连续两次
+         * `npx playwright install chromium` 失败，E2E 在"装浏览器"这一步就红了，
+         * **用例根本没跑** —— 等于花 13 分钟买了个假信号。
+         * ubuntu-latest 镜像自带 google-chrome，用它零下载、版本稳定。
+         * 本地不设 channel，走默认 chromium（按需自己 install）。
+         */
+        channel: process.env.CI ? 'chrome' : undefined,
     },
     /**
      * 两个服务一起起：
