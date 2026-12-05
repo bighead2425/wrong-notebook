@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { KG_EDITIONS, KG_GRADES, KG_SUBJECTS, gradeLabel } from "@/lib/kg/labels";
+import { KG_GRADES, KG_SUBJECTS, gradeLabel } from "@/lib/kg/labels";
 
 /**
  * 【2026-12-03 空空】学科与年级原来各占一行（10 个学科 + 12 个年级），
@@ -13,10 +13,12 @@ export function KgFilters({
     subject,
     grade,
     edition,
+    editions,
 }: {
     subject: string;
     grade: number;
     edition: string;
+    editions: Array<{ id: string; label: string }>;
 }) {
     const router = useRouter();
     const go = (nextSubject: string, nextGrade: number, nextEdition: string) => {
@@ -57,7 +59,7 @@ export function KgFilters({
                 onChange={(e) => go(subject, grade, e.target.value)}
                 className="w-full min-w-0 rounded-lg border bg-card px-2 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring sm:w-auto"
             >
-                {KG_EDITIONS.map((e) => (
+                {editions.map((e) => (
                     <option key={e.id} value={e.id}>
                         {e.label}
                     </option>

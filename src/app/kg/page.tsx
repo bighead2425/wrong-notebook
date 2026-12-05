@@ -51,6 +51,9 @@ export default async function KgPage({
     const subject = KG_SUBJECTS.some((s) => s.id === sp.subject) ? sp.subject! : "math";
     const grade = Math.min(12, Math.max(1, Number(sp.grade) || 5));
 
+    /* 【2026-12-05】版本号读库里真实值，不再写死（数据会随导入更新） */
+    const meta = await prisma.kgMeta.findUnique({ where: { id: "kg" }, select: { dataVersion: true } });
+
     const topics = (await prisma.kgTopic.findMany({
         where: { subject, grade },
         orderBy: [{ semester: "asc" }, { chapter: "asc" }, { name: "asc" }],
@@ -74,7 +77,27 @@ export default async function KgPage({
      * · 其他版本（沪教/苏教/译林/山东）：上游只有单元映射、没有按节点的完整对照，
      *   先不放进选择器，避免给出半套错位的东西。
      */
-    const edition = sp.edition === "beishida_math" ? "beishida_math" : "renjiao";
+    /**
+     * 【2026-12-05】版本选项不再写死：按当前学科从 KgEdition 表读。
+     * 上游 2026-12 新增了沪教/沪科技/牛津/中图等映射，数据一导就自动出现在下拉里。
+     * 同 label 去重（沪教数学有新旧两份数据文件）。
+     */
+    const editionRows = await prisma.kgEdition.findMany({
+        where: { subject },
+        select: { id: true, label: true, status: true },
+        orderBy: { id: "asc" },
+    });
+    const editionOptions: Array<{ id: string; label: string }> = [{ id: "renjiao", label: "人教版" }];
+    const seenLabel = new Set<string>(["人教版"]);
+    for (const e of editionRows) {
+        /* 同 label 去重；沪教数学的新旧两份中，新的一份带「· 小学/初中」后缀，
+           旧的一份没有 —— 去掉后缀再比，避免下拉里出现两个「沪教版数学」。 */
+        const baseLabel = e.label.replace(/\s*·.*$/, '').trim();
+        if (seenLabel.has(baseLabel)) continue;
+        seenLabel.add(baseLabel);
+        editionOptions.push({ id: e.id, label: e.status === "draft" ? `${e.label}（草稿）` : e.label });
+    }
+    const edition = editionOptions.some((o) => o.id === sp.edition) ? sp.edition! : "renjiao";
     const editionEntries =
         edition === "renjiao"
             ? []
@@ -250,7 +273,7 @@ export default async function KgPage({
                 <div className="min-w-0">
                     <h1 className="text-xl font-semibold">知识图谱</h1>
                     <p className="mt-1 text-xs text-muted-foreground">
-                        数据版本 cn-math-taxonomy@2026.11.27
+                        数据版本 {meta?.dataVersion || "未知"}
                     </p>
                 </div>
                 <Link
@@ -268,7 +291,7 @@ export default async function KgPage({
 
             {/* 学科 + 年级：两行标签改成两个下拉，省约 60px 高度 */}
             <div className="space-y-1.5 rounded-xl border bg-card px-3 py-2">
-                <KgFilters subject={subject} grade={grade} edition={edition} />
+                <KgFilters subject={subject} grade={grade} edition={edition} editions={editionOptions} />
                 <div className="text-xs text-muted-foreground">
                     {gradeLabel(grade)} · {visibleTopics.length} 个知识点 · {chapterKeys.length} 章
                     {edition !== "renjiao" && unmappedCount > 0 && ` · 另有 ${unmappedCount} 个未映射到本版本`}

@@ -186,7 +186,21 @@ async function main() {
     for (const f of readdirSync(mapDir)) {
       if (!f.endsWith(".json") || f.includes("example")) continue;
       const m = JSON.parse(readFileSync(join(mapDir, f), "utf8"));
-      if (!m.edition || !Array.isArray(m.entries)) continue;
+
+      /**
+       * 【2026-12-05】映射文件有两种格式，都要认：
+       *   ① 旧：{ edition, label, status, source, entries: [ {topicId, grade, term:"上"|"下", unit, chapter} ] }
+       *   ② 新（2026-11 起）：{ version, subject, stage, label, status, source, entries: { "<topicId>": {grade, term:1|2, unit, chapter} } }
+       * 原来只认 ①，遇到 ② 会整份跳过 —— 上游新增的沪教/沪科技/中图映射全被丢掉。
+       */
+      const editionId = m.edition || f.replace(/\.json$/i, "");
+      const rawEntries = Array.isArray(m.entries)
+        ? m.entries
+        : m.entries && typeof m.entries === "object"
+          ? Object.entries(m.entries).map(([topicId, v]) => ({ topicId, ...(v || {}) }))
+          : null;
+      if (!rawEntries) continue;
+      const termOf = (t) => (t === 1 || t === "上" ? "上" : t === 2 || t === "下" ? "下" : String(t ?? ""));
       // 从 entries 推断学科（文件名含 english 即英语，否则默认沿用 label 里的学科）
       /**
        * 【2026-12-05】学科从文件名推断。
@@ -210,30 +224,31 @@ async function main() {
                     : /morality|politics/i.test(f)
                       ? "morality"
                       : "math";
+      const subjectFromFile = typeof m.subject === "string" && m.subject ? m.subject : null;
       await prisma.kgEdition.upsert({
-        where: { id: m.edition },
+        where: { id: editionId },
         create: {
-          id: m.edition,
-          label: m.label || m.edition,
-          subject,
+          id: editionId,
+          label: m.label || editionId,
+          subject: subjectFromFile || subject,
           status: m.status || "draft",
           source: m.source?.slice(0, 500) ?? null,
         },
         update: {
-          label: m.label || m.edition,
-          subject,
+          label: m.label || editionId,
+          subject: subjectFromFile || subject,
           status: m.status || "draft",
           source: m.source?.slice(0, 500) ?? null,
         },
       });
       editionCount++;
-      const rows = m.entries
+      const rows = rawEntries
         .filter((e) => ids.has(e.topicId))
         .map((e) => ({
-          editionId: m.edition,
+          editionId,
           topicId: e.topicId,
           grade: Number(e.grade ?? 1),
-          term: e.term ?? null,
+          term: termOf(e.term),
           unit: e.unit ?? null,
           chapter: e.chapter ?? null,
         }));

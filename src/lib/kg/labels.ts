@@ -14,6 +14,8 @@ export const KG_SUBJECTS: Array<{ id: string; label: string }> = [
     { id: "history", label: "历史" },
     { id: "geography", label: "地理" },
     { id: "morality", label: "道德与法治" },
+    /* 【2026-12-05】上游新增高中「思想政治」，单独一个学科 */
+    { id: "politics", label: "思想政治" },
     { id: "science", label: "科学" },
 ];
 
