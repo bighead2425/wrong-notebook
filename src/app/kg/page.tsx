@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { KG_SUBJECTS, gradeLabel } from "@/lib/kg/labels";
 import { KgFilters } from "@/components/kg/quick-filters";
 import { KgGraph } from "@/components/kg/graph";
+import { ChapterSelect } from "@/components/kg/chapter-select";
 
 /**
  * 【2026-12-03】知识图谱浏览（P1 第一屏）
@@ -237,6 +238,24 @@ export default async function KgPage({
         return `/kg?${q.toString()}`;
     };
 
+    const graphNameOf = new Map<string, string>(visibleTopics.map((t) => [t.id, t.name]));
+
+    /* 【2026-12-05】手机端：章节下拉 + 纵向清单（横滑胶囊/横向图在手机上违背操作直觉） */
+    const chapterOptions = [
+        { key: "__all__", label: "全部知识点", count: visibleTopics.length },
+        ...displayChapterKeys.map((c) => ({ key: c, label: c, count: chapters.get(c)?.length || 0 })),
+    ];
+    const baseQuery = new URLSearchParams({ subject, grade: String(grade), edition }).toString();
+    const hardPreOf = new Map<string, string[]>();
+    for (const e of innerEdges) {
+        if (e.strength !== "hard") continue;
+        const name = graphNameOf.get(e.prerequisiteId);
+        if (!name) continue;
+        if (!hardPreOf.has(e.topicId)) hardPreOf.set(e.topicId, []);
+        hardPreOf.get(e.topicId)!.push(name);
+    }
+    const mobileNodes = [...nodes].sort((a, b) => (depth.get(a.id) || 0) - (depth.get(b.id) || 0));
+
     /* 图数据：坐标在服务端算好，客户端只负责画与跳转（避免整页刷新导致树影重绘） */
     const graphNodes = nodes.map((n) => {
         const at = pos.get(n.id)!;
@@ -298,6 +317,11 @@ export default async function KgPage({
                 </div>
             </div>
 
+            {/* 手机专用：章节下拉（一次展开看全部，不用横滑） */}
+            <div className="lg:hidden">
+                <ChapterSelect value={currentChapter} options={chapterOptions} baseQuery={baseQuery} />
+            </div>
+
             {visibleTopics.length === 0 ? (
                 <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
                     {edition === "renjiao"
@@ -307,9 +331,8 @@ export default async function KgPage({
             ) : (
                 <div className="grid gap-3 lg:grid-cols-[260px_minmax(0,1fr)_320px] lg:gap-4">
                     {/* 章节 */}
-                    {/* 【2026-12-05】手机上章节是一排可横滑的胶囊（原来竖列 11 项占满一屏，
-                        把图谱和详情推到很下面）；lg 以上保持左栏竖排 + 内部滚动。 */}
-                    <div className="rounded-xl border bg-card p-2 lg:max-h-[70vh] lg:overflow-auto">
+                    {/* 桌面：左栏竖排章节列表（手机改下拉，见下方 ChapterSelect） */}
+                    <div className="hidden rounded-xl border bg-card p-2 lg:block lg:max-h-[70vh] lg:overflow-auto">
                         <div className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0">
                         <Link
                             href={link({ chapter: "__all__" })}
@@ -343,8 +366,40 @@ export default async function KgPage({
                     <div className="overflow-auto rounded-xl border bg-card p-2.5 lg:p-3">
                         <div className="mb-2 flex items-center justify-between gap-2 text-sm font-medium">
                             <span className="min-w-0 truncate">{currentChapter === "__all__" ? `${gradeLabel(grade)} · 全部知识点` : currentChapter}</span>
-                            <span className="shrink-0 text-[11px] font-normal text-muted-foreground lg:hidden">左右滑动</span>
+                            <span className="shrink-0 text-[11px] font-normal text-muted-foreground">{nodes.length} 个知识点</span>
                         </div>
+
+                        {/* 手机：纵向清单。层级用左缩进 + L 标号表示，先修写在每个点下面 */}
+                        <ol className="space-y-1.5 lg:hidden">
+                            {mobileNodes.map((n) => {
+                                const d = depth.get(n.id) || 0;
+                                const pre = hardPreOf.get(n.id) || [];
+                                const active = selected?.id === n.id;
+                                return (
+                                    <li key={n.id} style={{ marginLeft: Math.min(d, 3) * 12 }}>
+                                        <Link
+                                            href={`${link({ topic: n.id })}#kg-detail`}
+                                            className={`block rounded-lg border px-3 py-2 transition-colors ${
+                                                active ? "border-primary/40 bg-accent" : "bg-card hover:bg-accent/40"
+                                            }`}
+                                        >
+                                            <div className="flex items-baseline gap-2">
+                                                <span className="shrink-0 text-[10px] tabular-nums text-subtle-foreground">L{d}</span>
+                                                <span className="min-w-0 flex-1 truncate text-sm font-medium">{n.name}</span>
+                                                <span className="shrink-0 text-[11px] text-muted-foreground">{qCount.get(n.id) || 0} 题</span>
+                                            </div>
+                                            {pre.length > 0 && (
+                                                <div className="mt-0.5 truncate pl-5 text-[11px] text-muted-foreground">
+                                                    先修：{pre.join("、")}
+                                                </div>
+                                            )}
+                                        </Link>
+                                    </li>
+                                );
+                            })}
+                        </ol>
+
+                        <div className="hidden lg:block">
                         <KgGraph
                             width={svgW}
                             height={svgH}
@@ -353,8 +408,10 @@ export default async function KgPage({
                             edges={graphEdges}
                             query={graphQuery}
                         />
+                        </div>
                         <p className="mt-2 text-xs text-muted-foreground">
-                            实线 = 硬先修（不会就学不下去）· 虚线 = 软先修（会了更顺）· 从左到右按先修顺序排列
+                            <span className="lg:hidden">L0 为起点，往右缩进表示依赖它；点任意一行看详情。</span>
+                            <span className="hidden lg:inline">实线 = 硬先修（不会就学不下去）· 虚线 = 软先修（会了更顺）· 从左到右按先修顺序排列</span>
                             {currentChapter === "__all__"
                                 ? " · 全部视图只画硬先修，软先修请看单章"
                                 : " · 本视图只画章节内的关系，跨章先修请点左侧「全部知识点」"}
@@ -362,7 +419,7 @@ export default async function KgPage({
                     </div>
 
                     {/* 详情 */}
-                    <div className="space-y-3 rounded-xl border bg-card p-3 lg:max-h-[70vh] lg:overflow-auto">
+                    <div id="kg-detail" className="scroll-mt-3 space-y-3 rounded-xl border bg-card p-3 lg:max-h-[70vh] lg:overflow-auto">
                         {!selected ? (
                             <p className="text-sm text-muted-foreground">点中间任意一个知识点看详情。</p>
                         ) : (
