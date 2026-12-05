@@ -414,7 +414,7 @@ export default async function KgPage({
                             <span className="hidden lg:inline">实线 = 硬先修（不会就学不下去）· 虚线 = 软先修（会了更顺）· 从左到右按先修顺序排列</span>
                             {currentChapter === "__all__"
                                 ? " · 全部视图只画硬先修，软先修请看单章"
-                                : " · 本视图只画章节内的关系，跨章先修请点左侧「全部知识点」"}
+                                : " · 本视图只画章节内的关系，跨章先修请在「全部知识点」里看"}
                         </p>
                     </div>
 
