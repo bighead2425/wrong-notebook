@@ -193,12 +193,24 @@ jobs:
       # 不是 step 级）——卡住时 5 分钟就返回非零，接着退一步"只拉浏览器、跳过系统依赖"重试。
       # 只靠 step 级 timeout 的话，一卡就是 10 分钟直到整步判死，重试根本没机会跑。
       - name: Install Playwright Browsers
+        # 【2026-12-05】这一步是**网络依赖**，2026-12-05 那次直接失败导致整轮 E2E 红，
+        # 而用例根本没跑。拆成两段：
+        #   ① 系统依赖 best-effort（`|| true`）：ubuntu-latest 多数库自带，
+        #      装不上不该阻塞；原来把它和浏览器下载捆在一条命令里，apt 慢就一起死。
+        #   ② 浏览器下载重试 3 次（CDN 抖动是常态）。
         run: |
-          timeout 300 npx playwright install --with-deps chromium || {
-            echo "::warning::--with-deps 首次失败或超时，改为只装浏览器再试一次"
-            npx playwright install chromium
-          }
-        timeout-minutes: 12
+          npx playwright install-deps chromium || echo "::warning::系统依赖安装失败，继续尝试装浏览器"
+          for i in 1 2 3; do
+            if npx playwright install chromium; then
+              echo "浏览器已就绪（第 $i 次尝试）"
+              exit 0
+            fi
+            echo "::warning::浏览器下载失败（第 $i 次），15 秒后重试"
+            sleep 15
+          done
+          echo "::error::Playwright 浏览器三次都没装上，检查 CDN 连通性"
+          exit 1
+        timeout-minutes: 15
 
       - name: Setup Database
         run: |

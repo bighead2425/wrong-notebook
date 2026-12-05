@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // Use vi.hoisted to ensure mocks are initialized before module imports
 const mocks = vi.hoisted(() => ({
     mockPrismaErrorItem: {
-        findUnique: vi.fn(),
+        findFirst: vi.fn(),
     },
     mockPrismaPracticeRecord: {
         create: vi.fn(),
@@ -47,6 +47,14 @@ vi.mock('@/lib/auth', () => ({
     authOptions: {},
 }));
 
+/**
+ * 【2026-12-05】接口现在按"数据主人"过滤（见 route 里的注释）。
+ * 测试里直接把主人固定成同一个用户；另一条用例单独验证"别人的题拿不到"。
+ */
+vi.mock('@/lib/data-owner', () => ({
+    resolveDataUser: vi.fn(() => Promise.resolve({ id: 'user-123', email: 'user@example.com' })),
+}));
+
 // Import after mocks
 import { POST as GENERATE_POST } from '@/app/api/practice/generate/route';
 import { POST as RECORD_POST } from '@/app/api/practice/record/route';
@@ -67,7 +75,7 @@ describe('/api/practice', () => {
         };
 
         it('应该成功生成类似题目', async () => {
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(mockErrorItem);
+            mocks.mockPrismaErrorItem.findFirst.mockResolvedValue(mockErrorItem);
             const aiResult = {
                 questionText: '求解 2x - 3 = 7',
                 answerText: 'x = 5',
@@ -96,7 +104,7 @@ describe('/api/practice', () => {
         });
 
         it('应该支持不同难度级别', async () => {
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(mockErrorItem);
+            mocks.mockPrismaErrorItem.findFirst.mockResolvedValue(mockErrorItem);
             mocks.mockAIService.generateSimilarQuestion.mockResolvedValue({
                 questionText: '简单题目',
                 answerText: '答案',
@@ -125,8 +133,24 @@ describe('/api/practice', () => {
             expect(mocks.mockAIService.generateSimilarQuestion).toHaveBeenCalledTimes(4);
         });
 
+        it('别人的题应当拿不到（归属校验）', async () => {
+            // findFirst 带了 userId 条件 ⇒ 不属于当前主人时返回 null
+            mocks.mockPrismaErrorItem.findFirst.mockResolvedValue(null);
+
+            const request = new Request('http://localhost/api/practice/generate', {
+                method: 'POST',
+                body: JSON.stringify({ errorItemId: 'other-users-item', language: 'zh' }),
+                headers: { 'Content-Type': 'application/json' },
+            });
+
+            const response = await GENERATE_POST(request);
+            expect(response.status).toBe(404);
+            // 关键：不能把题交给 AI 去生成（否则等于探测别人的题）
+            expect(mocks.mockAIService.generateSimilarQuestion).not.toHaveBeenCalled();
+        });
+
         it('应该默认使用 medium 难度', async () => {
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(mockErrorItem);
+            mocks.mockPrismaErrorItem.findFirst.mockResolvedValue(mockErrorItem);
             mocks.mockAIService.generateSimilarQuestion.mockResolvedValue({
                 questionText: '题目',
                 answerText: '答案',
@@ -156,7 +180,7 @@ describe('/api/practice', () => {
         });
 
         it('应该返回 404 当错题不存在', async () => {
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(null);
+            mocks.mockPrismaErrorItem.findFirst.mockResolvedValue(null);
 
             const request = new Request('http://localhost/api/practice/generate', {
                 method: 'POST',
@@ -175,7 +199,7 @@ describe('/api/practice', () => {
         });
 
         it('应该正确解析知识点标签', async () => {
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(mockErrorItem);
+            mocks.mockPrismaErrorItem.findFirst.mockResolvedValue(mockErrorItem);
             mocks.mockAIService.generateSimilarQuestion.mockResolvedValue({
                 questionText: '题目',
                 answerText: '答案',
@@ -208,7 +232,7 @@ describe('/api/practice', () => {
                 ...mockErrorItem,
                 knowledgePoints: 'invalid json{',
             };
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(errorItemWithInvalidTags);
+            mocks.mockPrismaErrorItem.findFirst.mockResolvedValue(errorItemWithInvalidTags);
             mocks.mockAIService.generateSimilarQuestion.mockResolvedValue({
                 questionText: '题目',
                 answerText: '答案',
@@ -243,7 +267,7 @@ describe('/api/practice', () => {
                 ...mockErrorItem,
                 knowledgePoints: null,
             };
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(errorItemWithNoTags);
+            mocks.mockPrismaErrorItem.findFirst.mockResolvedValue(errorItemWithNoTags);
             mocks.mockAIService.generateSimilarQuestion.mockResolvedValue({
                 questionText: '题目',
                 answerText: '答案',
@@ -270,7 +294,7 @@ describe('/api/practice', () => {
                 ...mockErrorItem,
                 notebook: { id: 'physics', displayName: '物理', subject: 'physics' },
             };
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(errorItemWithPhysics);
+            mocks.mockPrismaErrorItem.findFirst.mockResolvedValue(errorItemWithPhysics);
             mocks.mockAIService.generateSimilarQuestion.mockResolvedValue({
                 questionText: '物理题目',
                 answerText: '答案',
@@ -300,7 +324,7 @@ describe('/api/practice', () => {
                 ...mockErrorItem,
                 notebook: { id: 'unknown', displayName: '未知学科', subject: 'other' },
             };
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(errorItemWithUnknownSubject);
+            mocks.mockPrismaErrorItem.findFirst.mockResolvedValue(errorItemWithUnknownSubject);
             mocks.mockAIService.generateSimilarQuestion.mockResolvedValue({
                 questionText: '题目',
                 answerText: '答案',
@@ -329,7 +353,7 @@ describe('/api/practice', () => {
                 ...mockErrorItem,
                 notebook: null,
             };
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(errorItemWithNoSubject);
+            mocks.mockPrismaErrorItem.findFirst.mockResolvedValue(errorItemWithNoSubject);
             mocks.mockAIService.generateSimilarQuestion.mockResolvedValue({
                 questionText: '题目',
                 answerText: '答案',
@@ -354,7 +378,7 @@ describe('/api/practice', () => {
         });
 
         it('应该处理 AI 服务错误', async () => {
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(mockErrorItem);
+            mocks.mockPrismaErrorItem.findFirst.mockResolvedValue(mockErrorItem);
             mocks.mockAIService.generateSimilarQuestion.mockRejectedValue(
                 new Error('AI service unavailable')
             );
