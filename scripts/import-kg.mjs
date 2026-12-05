@@ -188,7 +188,28 @@ async function main() {
       const m = JSON.parse(readFileSync(join(mapDir, f), "utf8"));
       if (!m.edition || !Array.isArray(m.entries)) continue;
       // 从 entries 推断学科（文件名含 english 即英语，否则默认沿用 label 里的学科）
-      const subject = /english|yilin/i.test(f) ? "english" : /physics/i.test(f) ? "physics" : "math";
+      /**
+       * 【2026-12-05】学科从文件名推断。
+       * 上游 2026-12 起新增了化学、地理、生物等映射；原来只认 english/physics，
+       * 其余一律当数学 ⇒ 化学/地理映射会被整批写进数学，难查且污染数据。
+       */
+      const subject = /english|yilin/i.test(f)
+        ? "english"
+        : /physics|hukeji/i.test(f)
+          ? "physics"
+          : /chemistry/i.test(f)
+            ? "chemistry"
+            : /geography|zhongtu/i.test(f)
+              ? "geography"
+              : /biology/i.test(f)
+                ? "biology"
+                : /chinese/i.test(f)
+                  ? "chinese"
+                  : /history/i.test(f)
+                    ? "history"
+                    : /morality|politics/i.test(f)
+                      ? "morality"
+                      : "math";
       await prisma.kgEdition.upsert({
         where: { id: m.edition },
         create: {

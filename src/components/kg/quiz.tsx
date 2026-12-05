@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { QuestionFigure } from "@/components/kg/question-figure";
 import { useMemo, useState } from "react";
 
 /**
@@ -117,10 +118,7 @@ export function KgQuiz({ topicName, questions }: { topicName: string; questions:
 
             <div className="rounded-xl border bg-card p-4">
                 <div className="whitespace-pre-wrap text-sm leading-relaxed">{q.prompt}</div>
-                {q.figure && (
-                    // 上游 figure 是相对路径或外部图；先用纯文本兜底，避免裂图
-                    <div className="mt-2 text-xs text-muted-foreground">（本题配图：{q.figure}）</div>
-                )}
+                <QuestionFigure figure={q.figure} />
 
                 {q.choices?.length ? (
                     <div className="mt-4 space-y-2">

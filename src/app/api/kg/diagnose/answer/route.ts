@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { resolveDataUser } from "@/lib/data-owner";
-import { answerDiagnosis, choicesOf } from "@/lib/kg/diagnose-service";
+import { answerDiagnosis, extrasOf } from "@/lib/kg/diagnose-service";
 import { badRequest, internalError, notFound, unauthorized } from "@/lib/api-errors";
 
 /**
@@ -30,8 +30,8 @@ export async function POST(req: Request) {
         if (!result) return notFound("诊断会话不存在或已结束");
 
         if (result.question) {
-            const choices = await choicesOf(result.question.questionId);
-            return NextResponse.json({ ...result, question: { ...result.question, choices } });
+            const extras = await extrasOf(result.question.questionId);
+            return NextResponse.json({ ...result, question: { ...result.question, ...extras } });
         }
         return NextResponse.json(result);
     } catch (e) {

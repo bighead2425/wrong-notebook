@@ -30,6 +30,8 @@ export type DiagnoseQuestionView = {
     prompt: string;
     difficulty: string;
     choices: Array<{ key: string; text: string }> | null;
+    /** 题目配图（上游是内联 SVG 或 URL） */
+    figure: string | null;
     /** 进度（已答题数 / 上限） */
     answered: number;
     limit: number;
@@ -116,6 +118,7 @@ function toView(
         prompt: item.question.prompt,
         difficulty: item.question.difficulty,
         choices: null, // 由接口层补（需要查 choices 字段）
+        figure: null,
         answered: session.askedTotal,
         limit: session.limit,
     };
@@ -259,14 +262,29 @@ export async function buildReport(sessionId: string): Promise<DiagnoseReportView
     };
 }
 
-/** 题目选项（选择题需要；单独查，避免把 11MB 题库塞进图） */
-export async function choicesOf(questionId: string): Promise<Array<{ key: string; text: string }> | null> {
-    const q = await prisma.kgQuestion.findUnique({ where: { id: questionId }, select: { choices: true } });
-    if (!q?.choices) return null;
-    try {
-        const parsed = JSON.parse(q.choices);
-        return Array.isArray(parsed) ? parsed : null;
-    } catch {
-        return null;
+/**
+ * 【2026-12-05】题目附加信息：选项 + 配图。
+ *
+ * 上游 869 道题带**内联 SVG** 配图（几何题离了图没法做）。
+ * 这里单独查一次，避免把整个题库塞进内存；渲染端用 data URI 交给 <img>，
+ * 不把 SVG 直接注入 DOM（避免 script 注入面）。
+ */
+export async function extrasOf(questionId: string): Promise<{
+    choices: Array<{ key: string; text: string }> | null;
+    figure: string | null;
+}> {
+    const q = await prisma.kgQuestion.findUnique({
+        where: { id: questionId },
+        select: { choices: true, figure: true },
+    });
+    let choices: Array<{ key: string; text: string }> | null = null;
+    if (q?.choices) {
+        try {
+            const parsed = JSON.parse(q.choices);
+            if (Array.isArray(parsed)) choices = parsed;
+        } catch {
+            choices = null;
+        }
     }
+    return { choices, figure: q?.figure ?? null };
 }

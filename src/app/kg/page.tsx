@@ -244,35 +244,35 @@ export default async function KgPage({
 
     return (
         <div className="mx-auto max-w-[1400px] space-y-4 px-4 py-6">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
+            {/* 【2026-12-05】页头收成一行：标题 + 数据版本在左，**主页按钮固定在最上方右侧**；
+                免责声明单独一行（手机上不再和标题抢宽度）。 */}
+            <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
                     <h1 className="text-xl font-semibold">知识图谱</h1>
                     <p className="mt-1 text-xs text-muted-foreground">
                         数据版本 cn-math-taxonomy@2026.11.27
                     </p>
                 </div>
-                <p className="max-w-[460px] text-xs leading-relaxed text-muted-foreground">
-                    上游数据为 AI 初稿、未经一线教师审核；先修关系与掌握标准只作线索，不作权威结论。
-                </p>
-            </div>
-
-            {/* 学科 + 年级：两行标签改成两个下拉，省约 60px 高度 */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2">
-                <div className="flex items-center gap-2">
-                    <KgFilters subject={subject} grade={grade} edition={edition} />
-                    <span className="text-xs text-muted-foreground">
-                        {gradeLabel(grade)} · {visibleTopics.length} 个知识点 · {chapterKeys.length} 章
-                        {edition !== "renjiao" && unmappedCount > 0 && ` · 另有 ${unmappedCount} 个未映射到本版本`}
-                    </span>
-                </div>
                 <Link
                     href="/"
                     title="回主页"
                     aria-label="回主页"
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 >
                     <House className="h-4 w-4" />
                 </Link>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground lg:max-w-[560px]">
+                上游数据为 AI 初稿、未经一线教师审核；先修关系与掌握标准只作线索，不作权威结论。
+            </p>
+
+            {/* 学科 + 年级：两行标签改成两个下拉，省约 60px 高度 */}
+            <div className="space-y-1.5 rounded-xl border bg-card px-3 py-2">
+                <KgFilters subject={subject} grade={grade} edition={edition} />
+                <div className="text-xs text-muted-foreground">
+                    {gradeLabel(grade)} · {visibleTopics.length} 个知识点 · {chapterKeys.length} 章
+                    {edition !== "renjiao" && unmappedCount > 0 && ` · 另有 ${unmappedCount} 个未映射到本版本`}
+                </div>
             </div>
 
             {visibleTopics.length === 0 ? (
@@ -282,17 +282,20 @@ export default async function KgPage({
                         : `这个版本的「${gradeLabel(grade)}」还没有录入映射（当前图谱有 ${topics.length} 个节点）。`}
                 </div>
             ) : (
-                <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)_320px]">
+                <div className="grid gap-3 lg:grid-cols-[260px_minmax(0,1fr)_320px] lg:gap-4">
                     {/* 章节 */}
-                    <div className="max-h-[70vh] space-y-1 overflow-auto rounded-xl border bg-card p-2">
+                    {/* 【2026-12-05】手机上章节是一排可横滑的胶囊（原来竖列 11 项占满一屏，
+                        把图谱和详情推到很下面）；lg 以上保持左栏竖排 + 内部滚动。 */}
+                    <div className="rounded-xl border bg-card p-2 lg:max-h-[70vh] lg:overflow-auto">
+                        <div className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0">
                         <Link
                             href={link({ chapter: "__all__" })}
-                            className={`block rounded-lg px-2.5 py-2 text-sm leading-snug transition-colors ${
+                            className={`block shrink-0 rounded-lg px-2.5 py-2 text-[13px] leading-snug transition-colors lg:text-sm ${
                                 currentChapter === "__all__" ? "bg-accent font-medium" : "hover:bg-accent/60"
                             }`}
                         >
-                            <span>全部知识点</span>
-                            <span className="mt-0.5 block text-xs text-muted-foreground">{visibleTopics.length} 个 · 全年级</span>
+                            <span className="whitespace-nowrap">全部知识点</span>
+                            <span className="mt-0.5 block whitespace-nowrap text-[11px] text-muted-foreground lg:text-xs">{visibleTopics.length} 个 · 全年级</span>
                         </Link>
                         {displayChapterKeys.map((c) => {
                             const list = chapters.get(c)!;
@@ -301,21 +304,23 @@ export default async function KgPage({
                                 <Link
                                     key={c}
                                     href={link({ chapter: c })}
-                                    className={`block rounded-lg px-2.5 py-2 text-sm leading-snug transition-colors ${
+                                    className={`block shrink-0 rounded-lg px-2.5 py-2 text-[13px] leading-snug transition-colors lg:text-sm ${
                                         active ? "bg-accent font-medium" : "hover:bg-accent/60"
                                     }`}
                                 >
-                                    <span className="line-clamp-2">{c}</span>
-                                    <span className="mt-0.5 block text-xs text-muted-foreground">{list.length} 个知识点</span>
+                                    <span className="line-clamp-2 whitespace-nowrap lg:whitespace-normal">{c}</span>
+                                    <span className="mt-0.5 block whitespace-nowrap text-[11px] text-muted-foreground lg:text-xs">{list.length} 个知识点</span>
                                 </Link>
                             );
                         })}
+                        </div>
                     </div>
 
                     {/* 图 */}
-                    <div className="overflow-auto rounded-xl border bg-card p-3">
-                        <div className="mb-2 text-sm font-medium">
-                            {currentChapter === "__all__" ? `${gradeLabel(grade)} · 全部知识点` : currentChapter}
+                    <div className="overflow-auto rounded-xl border bg-card p-2.5 lg:p-3">
+                        <div className="mb-2 flex items-center justify-between gap-2 text-sm font-medium">
+                            <span className="min-w-0 truncate">{currentChapter === "__all__" ? `${gradeLabel(grade)} · 全部知识点` : currentChapter}</span>
+                            <span className="shrink-0 text-[11px] font-normal text-muted-foreground lg:hidden">左右滑动</span>
                         </div>
                         <KgGraph
                             width={svgW}
@@ -334,7 +339,7 @@ export default async function KgPage({
                     </div>
 
                     {/* 详情 */}
-                    <div className="max-h-[70vh] space-y-3 overflow-auto rounded-xl border bg-card p-3">
+                    <div className="space-y-3 rounded-xl border bg-card p-3 lg:max-h-[70vh] lg:overflow-auto">
                         {!selected ? (
                             <p className="text-sm text-muted-foreground">点中间任意一个知识点看详情。</p>
                         ) : (

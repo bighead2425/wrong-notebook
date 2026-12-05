@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { resolveDataUser } from "@/lib/data-owner";
-import { choicesOf, startDiagnosis } from "@/lib/kg/diagnose-service";
+import { extrasOf, startDiagnosis } from "@/lib/kg/diagnose-service";
 import { badRequest, internalError, unauthorized } from "@/lib/api-errors";
 
 /** 开始一次知识点诊断：{ targetId } → 第一题 */
@@ -24,8 +24,8 @@ export async function POST(req: Request) {
         if (!result) return badRequest("知识点不存在或无法建立诊断");
 
         if (result.question) {
-            const choices = await choicesOf(result.question.questionId);
-            return NextResponse.json({ ...result, question: { ...result.question, choices } });
+            const extras = await extrasOf(result.question.questionId);
+            return NextResponse.json({ ...result, question: { ...result.question, ...extras } });
         }
         return NextResponse.json(result);
     } catch (e) {

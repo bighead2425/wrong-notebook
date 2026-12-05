@@ -25,12 +25,13 @@ export function KgFilters({
     };
 
     return (
-        <div className="flex items-center gap-2">
+        /* 【2026-12-05】手机三等分（原来一行放不下，统计文字被挤成竖排） */
+        <div className="grid grid-cols-3 gap-2 sm:flex sm:items-center">
             <select
                 aria-label="选择学科"
                 value={subject}
                 onChange={(e) => go(e.target.value, grade, edition)}
-                className="rounded-lg border bg-card px-2.5 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring"
+                className="w-full min-w-0 rounded-lg border bg-card px-2 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring sm:w-auto"
             >
                 {KG_SUBJECTS.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -42,7 +43,7 @@ export function KgFilters({
                 aria-label="选择年级"
                 value={grade}
                 onChange={(e) => go(subject, Number(e.target.value), edition)}
-                className="rounded-lg border bg-card px-2.5 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring"
+                className="w-full min-w-0 rounded-lg border bg-card px-2 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring sm:w-auto"
             >
                 {KG_GRADES.map((g) => (
                     <option key={g} value={g}>
@@ -54,7 +55,7 @@ export function KgFilters({
                 aria-label="选择教材版本"
                 value={edition}
                 onChange={(e) => go(subject, grade, e.target.value)}
-                className="rounded-lg border bg-card px-2.5 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring"
+                className="w-full min-w-0 rounded-lg border bg-card px-2 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring sm:w-auto"
             >
                 {KG_EDITIONS.map((e) => (
                     <option key={e.id} value={e.id}>

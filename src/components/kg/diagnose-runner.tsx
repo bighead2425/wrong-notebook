@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { QuestionFigure } from "@/components/kg/question-figure";
 
 /**
  * 诊断运行器（客户端）：负责一题一题地问与展示报告。
@@ -18,6 +19,7 @@ type Question = {
     prompt: string;
     difficulty: string;
     choices: Array<{ key: string; text: string }> | null;
+    figure: string | null;
     answered: number;
     limit: number;
 };
@@ -208,6 +210,8 @@ export function DiagnoseRunner({ targetId, targetName }: { targetId: string; tar
 
             <div className="rounded-xl border bg-card p-4">
                 <div className="whitespace-pre-wrap text-sm leading-relaxed">{question.prompt}</div>
+
+                <QuestionFigure figure={question.figure} />
 
                 {question.choices?.length ? (
                     <div className="mt-4 space-y-2">
