@@ -301,7 +301,16 @@ function humanizeError(err: unknown): string {
         if (code === "AI_TIMEOUT_ERROR" || err.status === 408) return "AI 等太久了（超时），可以重试";
         return code || err.statusText || `HTTP ${err.status}`;
     }
-    if (err instanceof Error) return err.message;
+    if (err instanceof Error) {
+        /**
+         * 【2026-12-07】`TypeError: Failed to fetch` 是浏览器在**连接层**失败时的原话，
+         * 直接抛给孩子看不懂。换成一句人话，并指明下一步。
+         */
+        if (/failed to fetch|networkerror|load failed/i.test(err.message)) {
+            return "网络断了或服务器没响应，换一下网络再点重试";
+        }
+        return err.message;
+    }
     return String(err);
 }
 

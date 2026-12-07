@@ -212,34 +212,56 @@ export async function chatVision(options: {
                       { type: 'image_url', image_url: { url: dataUrl } },
                   ];
 
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${inst.apiKey}`,
-                },
-                body: JSON.stringify({
-                    model: inst.model,
-                    messages: [
-                        { role: 'system', content: system },
-                        { role: 'user', content: userContent },
-                    ],
-                    max_tokens: 2048,
-                    temperature: 0.2,
-                }),
-                signal: controller.signal,
-            });
+            /**
+             * 【2026-12-07 修】**"AI 返回内容为空"的真因是 token 预算被思考吃光。**
+             *
+             * 实测 glm-5.3-flash 读同一张回录照片：正文 287 字，reasoning 却用了 1630 tokens。
+             * vision 原来 max_tokens=2048 —— 回录的长提示词会让思考把它吃满，
+             * finish_reason=length、content 为空，前端只看到"AI 没读出来"。
+             * ⇒ 预算提到 8192；仍为空且是 length 截断时，再以 16384 重试一次。
+             */
+            const readOnce = async (maxTokens: number) => {
+                const r = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${inst.apiKey}`,
+                    },
+                    body: JSON.stringify({
+                        model: inst.model,
+                        messages: [
+                            { role: 'system', content: system },
+                            { role: 'user', content: userContent },
+                        ],
+                        max_tokens: maxTokens,
+                        temperature: 0.2,
+                    }),
+                    signal: controller.signal,
+                });
+                if (!r.ok) {
+                    const detail = await r.text().catch(() => '');
+                    logger.error({ status: r.status, detail }, 'OpenAI vision chat failed');
+                    throw new TextChatError(`AI 接口返回 ${r.status}`, detail);
+                }
+                const j = (await r.json()) as {
+                    choices?: { finish_reason?: string; message?: { content?: string; reasoning_content?: string } }[];
+                    usage?: unknown;
+                };
+                const ch = j.choices?.[0];
+                const text = ch?.message?.content || '';
+                if (!text) {
+                    logger.warn(
+                        { finish: ch?.finish_reason, reasoningLen: (ch?.message?.reasoning_content || '').length, usage: j.usage, maxTokens },
+                        'Vision chat returned empty content',
+                    );
+                }
+                return { text, finish: ch?.finish_reason || '' };
+            };
 
-            if (!res.ok) {
-                const detail = await res.text().catch(() => '');
-                logger.error({ status: res.status, detail }, 'OpenAI vision chat failed');
-                throw new TextChatError(`AI 接口返回 ${res.status}`, detail);
-            }
-
-            const json = await res.json() as { choices?: { message?: { content?: string } }[] };
-            const text = json.choices?.[0]?.message?.content || '';
-            if (!text) throw new TextChatError('AI 返回内容为空');
-            return text;
+            let out = await readOnce(8192);
+            if (!out.text && out.finish === 'length') out = await readOnce(16384);
+            if (!out.text) throw new TextChatError('AI 返回内容为空（思考占满了输出预算）');
+            return out.text;
         }
 
         if (provider === 'azure') {
