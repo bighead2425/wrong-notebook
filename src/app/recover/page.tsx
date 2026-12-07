@@ -212,18 +212,39 @@ const session: RecoverSession = {
     burstCount: 0,
 };
 
-/** 把图片 data URL 解成二维码文本（jsQR，纯 JS，任何浏览器可跑） */async function decodeQrFromDataUrl(dataUrl: string): Promise<string | null> {
+/**
+ * 把图片 data URL 解成二维码文本（jsQR，纯 JS，任何浏览器可跑）
+ *
+ * 【2026-12-07 修】**不能只按原始尺寸解一次。**
+ * 实拍/扫描件常见 2000px 以上；jsQR 在 2010×2844 上解不出，同一张图缩到 1920
+ * 立刻解得出来（二值化对采样尺度敏感）。收件箱里的图是原图直传（不走压缩），
+ * 于是三张全都报"没扫到二维码"。
+ * ⇒ 按 [原尺寸, 1920, 1600, 1280, 1080] 依次尝试，命中即返回。
+ * 纯 canvas 缩放，失败时总耗时也只有几十毫秒。
+ */
+async function decodeQrFromDataUrl(dataUrl: string): Promise<string | null> {
     const img = await loadImage(dataUrl);
-    const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return null;
-    ctx.drawImage(img, 0, 0);
-    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    // 照片可能反光/倒置，attemptBoth 比默认更容易扫出来（摄像头实时扫才用 dontInvert 省电）
-    const code = jsQR(image.data, image.width, image.height, { inversionAttempts: "attemptBoth" });
-    return code?.data ?? null;
+    const natural = img.naturalWidth;
+    const widths = [...new Set([natural, 1920, 1600, 1280, 1080].filter((w) => w > 0 && w <= natural))];
+
+    for (const w of widths) {
+        const h = Math.max(1, Math.round((img.naturalHeight * w) / natural));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return null;
+        ctx.drawImage(img, 0, 0, w, h);
+        const image = ctx.getImageData(0, 0, w, h);
+        // 照片可能反光/倒置，attemptBoth 比默认更容易扫出来（摄像头实时扫才用 dontInvert 省电）
+        const code = jsQR(image.data, image.width, image.height, { inversionAttempts: "attemptBoth" });
+        if (code?.data) {
+            if (w !== natural) console.info(`[qr] 原尺寸 ${natural}px 解不出，缩到 ${w}px 解出：${code.data}`);
+            return code.data;
+        }
+    }
+    console.warn(`[qr] ${widths.join("/")} 都解不出`);
+    return null;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
