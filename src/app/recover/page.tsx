@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BackButton } from "@/components/ui/back-button";
 import { ScanInboxBar } from "@/components/scan-inbox-bar";
+import { CODE_CROP } from "@/lib/qr-fallback";
 import { PendingTargets } from "@/components/recover/pending-targets";
 import { DocScanner, type DocScannerHandle } from "@/components/doc-scanner";
 import { ImageCropper } from "@/components/image-cropper";
@@ -96,7 +97,7 @@ interface ScanResponse {
 }
 
 /** 一段照片的工作阶段 */
-type WorkStep = "compressing" | "decoding" | "looking-up" | "analyzing";
+type WorkStep = "compressing" | "decoding" | "reading-code" | "looking-up" | "analyzing";
 
 /** 一张照片卡片的状态机 */
 type CardState =
@@ -245,6 +246,45 @@ async function decodeQrFromDataUrl(dataUrl: string): Promise<string | null> {
     }
     console.warn(`[qr] ${widths.join("/")} 都解不出`);
     return null;
+}
+
+/**
+ * 【2026-12-08】二维码读不出时的兜底：裁左上角，让 AI 读印刷的题号。
+ *
+ * 按**比例**裁（宽 66%、高 18%）：不同手机/扫描仪分辨率差太多，按像素切必翻车。
+ * 裁剪图再压到 1400px 宽、JPEG 0.9 —— 只剩一行印刷体，AI 读它比读整页便宜几十倍。
+ * 失败一律返回 null，由上层回到"手输题号"。
+ */
+async function cropTopLeft(photo: string): Promise<string | null> {
+    const img = await loadImage(photo);
+    const sw = Math.round(img.naturalWidth * CODE_CROP.widthRatio);
+    const sh = Math.round(img.naturalHeight * CODE_CROP.heightRatio);
+    if (sw < 10 || sh < 10) return null;
+
+    const outW = Math.min(sw, 1400);
+    const outH = Math.max(1, Math.round((sh * outW) / sw));
+    const canvas = document.createElement("canvas");
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, sw, sh, 0, 0, outW, outH);
+    return canvas.toDataURL("image/jpeg", 0.9);
+}
+
+async function readCodeFromCorner(photo: string): Promise<string | null> {
+    try {
+        const crop = await cropTopLeft(photo);
+        if (!crop) return null;
+        const res = await apiClient.post<{ code: string | null }>(
+            "/api/recover/read-code",
+            { imageBase64: crop },
+            { timeout: 30000 },
+        );
+        return res?.code ?? null;
+    } catch {
+        return null;
+    }
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -843,6 +883,25 @@ export default function RecoverPage() {
                     return;
                 }
 
+                /**
+                 * 【2026-12-08 空空提的补救】**二维码读不出，不代表这张纸没救。**
+                 * 纸上左上角印着题号，二维码缺角/反光时它通常还在。
+                 * 只把左上角那一小块交给 AI 读编号，拿到就接着走正常回录；
+                 * 读不出再回到"卡住 + 手输题号"。
+                 */
+                if (route.route === "empty" || route.route === "unknown") {
+                    patch(id, (c) => ({ ...c, state: { k: "working", step: "reading-code" } }));
+                    const guessed = await readCodeFromCorner(photo);
+                    if (guessed) {
+                        const again = classifyRecoveryCode(guessed);
+                        if (again.route === "question") {
+                            patch(id, (c) => ({ ...c, qr: guessed, no: again.value }));
+                            await lookupAndAnalyze(id, again.value);
+                            return;
+                        }
+                    }
+                }
+
                 patch(id, (c) => ({ ...c, qr, no: null, state: blockedFromRoute(route) }));
             } catch (err) {
                 patch(id, (c) => ({
@@ -1246,6 +1305,7 @@ export default function RecoverPage() {
         ({
             compressing: L("压图…", "Compressing…"),
             decoding: L("读二维码…", "Reading QR…"),
+            "reading-code": L("二维码没读到，改看左上角编号…", "QR missed — reading the code at top-left…"),
             "looking-up": L("查这道题…", "Looking up…"),
             analyzing: L("AI 正在读她的手写…", "AI is reading her notes…"),
         })[step];
