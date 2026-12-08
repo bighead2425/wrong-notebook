@@ -160,9 +160,12 @@ model ErrorItem {
   tags KnowledgeTag[]
 
   // User Metadata
-  source    String? // e.g. "Midterm Exam"
-  errorType String? // e.g. "Calculation", "Concept"
-  userNotes String?
+  source       String? // e.g. "Midterm Exam"
+  /// 【2026-12-08】加校验位前的旧题号（13 位）。旧纸上印的是它，扫描时用它兜底，
+  /// 这样"改名"不会让已经印出去的纸失效。
+  legacySource String?
+  errorType    String? // e.g. "Calculation", "Concept"
+  userNotes    String?
 
   /// 【M0 新增】AI 统一打标的错因分类（P16：她自由书写，AI 归类）。
   /// ⚠️ 刻意与 errorType 分开：那个是**外部导入透传**的英文自由文本（api/import、
@@ -319,6 +322,7 @@ model ErrorItem {
   @@index([deletedAt])
   @@index([userId, createdAt])
   @@index([parentId])
+  @@index([legacySource])
 }
 
 model ReviewSchedule {

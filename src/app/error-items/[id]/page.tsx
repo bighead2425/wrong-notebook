@@ -1349,7 +1349,7 @@ export default function ErrorDetailPage() {
                                        自动撑成同高 ⇒ 三条边自然齐平。改高度只需改这一处。 */}
                                 <div className="flex items-stretch justify-between gap-3">
                                     <div className="flex flex-col justify-between gap-1 h-14 min-w-0">
-                                        <CardTitle className="font-mono text-base leading-none">
+                                        <CardTitle className="truncate font-mono text-base leading-none" title={item.source || undefined}>
                                             {item.source || t.detail.question}
                                         </CardTitle>
                                         {/* 【2026-10-01 他要求】「深挖 X | 复练 Y」——

@@ -245,10 +245,27 @@ export function DeepDiveCard({
             }}
         >
             <SubjectChip subjectKey={subjectKey} variant="print" showCode={false} />
-            <span style={{ fontSize: '12pt', fontWeight: 700, letterSpacing: '0.5px', whiteSpace: 'nowrap' }}>
+            {/*
+             * 【2026-12-08】题号加校验位后是 14 位，页头只剩一条缝。
+             * 拆成两个 span：题号 nowrap 且不许压缩（它是二维码的锚点，必须完整），
+             * 年级改为可截断 —— 空间不够时牺牲年级，绝不挤走右边的页码/印于/二维码。
+             */}
+            <span style={{ fontSize: '12pt', fontWeight: 700, letterSpacing: '0.5px', whiteSpace: 'nowrap', flexShrink: 0 }}>
                 {questionNo}
-                {'  '}
-                <span style={{ fontSize: '9pt', fontWeight: 400, color: '#555' }}>{gradeText}</span>
+            </span>
+            <span
+                style={{
+                    fontSize: '9pt',
+                    fontWeight: 400,
+                    color: '#555',
+                    marginLeft: '-0.5mm',
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                }}
+            >
+                {gradeText}
             </span>
             <span style={{ flex: 1 }} />
             {/* 【2026-10-03 需求第 10 条】随机 emoji 标识：画在「印于 …」**左边**、

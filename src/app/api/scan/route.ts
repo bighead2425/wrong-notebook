@@ -46,7 +46,8 @@ export async function GET(req: Request) {
         const mainItem = await prisma.errorItem.findFirst({
             where: {
                 userId: user.id,
-                source: questionNo,
+                /* 【2026-12-08】旧纸上的二维码是 13 位旧号，改名后仍要能查到 ⇒ 两个字段都认 */
+                OR: [{ source: questionNo }, { legacySource: questionNo }],
                 deletedAt: null,
             },
             include,
@@ -61,7 +62,8 @@ export async function GET(req: Request) {
         const trashItem = await prisma.errorItem.findFirst({
             where: {
                 userId: user.id,
-                source: questionNo,
+                /* 【2026-12-08】旧纸上的二维码是 13 位旧号，改名后仍要能查到 ⇒ 两个字段都认 */
+                OR: [{ source: questionNo }, { legacySource: questionNo }],
                 deletedAt: { not: null },
             },
             include,
