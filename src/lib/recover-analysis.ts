@@ -190,8 +190,13 @@ export function extractTag(text: string, tagName: string): string | null {
  * `organized` 空 ⇒ 抛错，由调用方转成"AI 读失败"的提示 —— **绝不让空正文静默入库**。
  */
 export function parseRecoveryReading(raw: string): RecoverReadingFromSchema {
+    const verdictTag = (extractTag(raw, 'verdict') ?? '').trim().toLowerCase();
     const candidate = {
         herWords: extractTag(raw, 'her_words') ?? '',
+        /* 【2026-12-09】新提示词的表态三件套；老提示词仍会给 organized ⇒ 保留兼容 */
+        verdict: verdictTag === 'ok' || verdictTag === 'off' ? verdictTag : undefined,
+        comment: extractTag(raw, 'comment') ?? '',
+        next: extractTag(raw, 'next') ?? '',
         organized: extractTag(raw, 'organized') ?? '',
         unclear: extractTag(raw, 'unclear') ?? '',
     };
@@ -218,6 +223,12 @@ function paragraphsOf(s: string): string[] {
 
 /** AI 整理的段首标记（同时也是"她的话"与"AI 的话"的分界符，见 `previousHersOf`） */
 export const AI_BLOCK_MARK = '—— AI 整理：';
+/** 【2026-12-09】AI 顶一句（verdict=off） */
+export const AI_PUSH_MARK = '—— AI 不认同：';
+/** 她说对了时的补充（verdict=ok，可不写） */
+export const AI_AGREE_MARK = '—— AI 补一句：';
+/** 下次的具体动作 */
+export const AI_NEXT_MARK = '—— 下次：';
 const AI_UNCLEAR_MARK = '（AI 看不清：';
 
 /**
@@ -247,7 +258,11 @@ export function previousHersOf(previous?: string | null): string {
     const s = (previous ?? '').trim();
     if (!s) return '';
     let cut = -1;
-    for (const mark of [`*${AI_BLOCK_MARK}`, AI_BLOCK_MARK, `*${AI_UNCLEAR_MARK}`, AI_UNCLEAR_MARK]) {
+    const marks = [
+        AI_BLOCK_MARK, AI_PUSH_MARK, AI_AGREE_MARK, AI_NEXT_MARK,
+        AI_UNCLEAR_MARK,
+    ].flatMap((m) => [m, `*${m}`]);
+    for (const mark of marks) {
         const i = s.indexOf(mark);
         if (i !== -1 && (cut === -1 || i < cut)) cut = i;
     }
@@ -276,9 +291,20 @@ export function composeRecoveryContent(
     const herParts = [previousHersOf(previous), reading.herWords.trim()].filter(Boolean);
     if (herParts.length > 0) parts.push(herParts.join('\n\n'));
 
-    // ② AI 整理（可多段；只有第一段带前缀）
-    const organized = italicAiParagraphs(reading.organized, AI_BLOCK_MARK);
-    if (organized) parts.push(organized);
+    // ② AI 的话
+    const organized = italicAiParagraphs(reading.organized ?? '', AI_BLOCK_MARK);
+    if (organized) {
+        // 老提示词（自定义模板）仍可能只给 organized ⇒ 原样走老路
+        parts.push(organized);
+    } else {
+        const comment = oneLine(reading.comment ?? '');
+        const next = oneLine(reading.next ?? '');
+        if (comment) {
+            const mark = reading.verdict === 'ok' ? AI_AGREE_MARK : AI_PUSH_MARK;
+            parts.push(`*${mark}${comment}*`);
+        }
+        if (next) parts.push(`*${AI_NEXT_MARK}${next}*`);
+    }
 
     // ③ 看不清的
     const unclear = oneLine(reading.unclear ?? '');

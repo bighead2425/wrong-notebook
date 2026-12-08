@@ -106,11 +106,30 @@ export function safeParseParsedQuestion(data: unknown) {
  * `organized` 必填且非空 —— 它才是这条日积月累的正文；空即视为 AI 读失败（不静默入库）。
  * 另外两个允许空：她可能一个字都没写清楚，或整张都看得清。
  */
-export const RecoverReadingSchema = z.object({
-    herWords: z.string().optional().default(""),
-    organized: z.string().min(1, "AI 整理的日积月累正文不能为空"),
-    unclear: z.string().optional().default(""),
-});
+export const RecoverReadingSchema = z
+    .object({
+        /** 她的原话（原样转录；看不清写［看不清］，不许猜） */
+        herWords: z.string().optional().default(""),
+        /**
+         * 【2026-12-09 空空改设计】**AI 对她想法的表态**：
+         *   · off —— 她说岔了（与题目/数学事实冲突、把该改的错说成"没啥"、
+         *            或把错误归因成"我一直不行"这类固定式自我评价）
+         *   · ok  —— 她说对了
+         * 为什么要这个：原来只允许"整理"，AI 等于复读机；空空要的是"能顶回去的 AI"。
+         */
+        verdict: z.enum(["ok", "off"]).optional(),
+        /** 顶一句（≤80 字）：先点她哪句不对，再给正确说法/真实原因 */
+        comment: z.string().optional().default(""),
+        /** 下次一个具体动作（≤30 字） */
+        next: z.string().optional().default(""),
+        /** 旧版字段：仅当自定义模板仍是老提示词时出现，保留兼容 */
+        organized: z.string().optional().default(""),
+        unclear: z.string().optional().default(""),
+    })
+    .refine(
+        (v) => v.comment.trim().length > 0 || v.next.trim().length > 0 || v.organized.trim().length > 0,
+        { message: "AI 既没顶一句、也没给下一步 —— 视为读失败" },
+    );
 
 /** 类型推断：回录分析读出的一段内容 */
 export type RecoverReadingFromSchema = z.infer<typeof RecoverReadingSchema>;

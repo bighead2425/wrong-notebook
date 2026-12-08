@@ -291,7 +291,10 @@ describe('generateRecoverAnalysisPrompt · 提示词红线', () => {
     it('要求输出 her_words / organized / unclear 三段', () => {
         const prompt = generateRecoverAnalysisPrompt('题号：X');
         expect(prompt).toContain('<her_words>');
-        expect(prompt).toContain('<organized>');
+        expect(prompt).toContain('<comment>')
+        expect(prompt).toContain('<next>')
+        expect(prompt).toContain('<verdict>')
+        expect(prompt).not.toContain('<organized>');
         expect(prompt).toContain('<unclear>');
     });
 
