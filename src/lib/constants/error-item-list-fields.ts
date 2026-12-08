@@ -67,6 +67,12 @@ export const LIST_ITEM_SCALARS = [
     'mistakeStatus',
     'knowledgePoints',
     'source',
+    /**
+     * 【2026-12-08】加校验位前的旧题号（13 位）。
+     * 列表界面不显示它，但只有 13 个字符，登记进来比破坏"只排除题图"那条铁律更划算；
+     * 真正的用途在 /api/scan：旧纸上的码按 legacySource 兜底查题。
+     */
+    'legacySource',
     'errorType',
     'userNotes',
     'mistakeCategory',
