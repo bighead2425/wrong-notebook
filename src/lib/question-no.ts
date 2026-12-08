@@ -89,12 +89,54 @@ export function formatDateStamp(date: Date): string {
     return `${y}${m}${d}`;
 }
 
+/* ===================== 校验位（2026-12-08） =====================
+ *
+ * 题号从 13 位变 14 位：`SX20261206001` → `SX20261206001Y`。
+ * 算法：ISO 7064 MOD 37-2（IBAN 同一族），字符集 `0-9A-Z`。
+ *   p = 36；逐字符 p = ((p + 值) * 2) mod 37；校验值 = (19 - p) mod 37。
+ *
+ * 为什么值得：AI/OCR 与手输都可能错一位。没有校验位时，"错一位但恰好是另一道
+ * 存在的题"会把分析写到别人头上——比读不出来严重得多。
+ * 检出能力（全量枚举）：单字符错误 100%，相邻换位 12/13。
+ *
+ * 兼容：13 位旧号继续有效（不做校验）；14 位必须校验通过。
+ * ⚠️ 14 位校验失败时**不许截断成 13 位再查库**。
+ */
+const CHECK_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+function charValue(ch: string): number {
+    const i = CHECK_ALPHABET.indexOf(ch.toUpperCase());
+    if (i < 0) throw new Error(`题号里有非法字符：${ch}`);
+    return i;
+}
+
+/** 13 位基础号的校验字符（0-9A-Z） */
+export function questionNoCheckChar(base13: string): string {
+    let p = 36;
+    for (const ch of base13) p = ((p + charValue(ch)) * 2) % 37;
+    /* JS 的 % 可能返回负数（19-p 最小是 -17）⇒ 必须再 +37 取正，否则查到 undefined */
+    const idx = (((19 - p) % 37) + 37) % 37;
+    return CHECK_ALPHABET[idx];
+}
+
+/** 14 位题号的校验是否通过；13 位（旧号）一律视为"无需校验" */
+export function verifyQuestionNo(no: string): boolean {
+    const s = no.trim().toUpperCase();
+    if (s.length === 13) return true;
+    if (s.length !== 14) return false;
+    return questionNoCheckChar(s.slice(0, 13)) === s[13];
+}
+
 /**
- * 组合完整题号。serial 为当日流水（从 1 开始），自动补零到 3 位。
+ * 组合完整题号（含校验位）。serial 为当日流水（从 1 开始），自动补零到 3 位。
+ *
+ * serial 上限 999：再大就会和校验位在长度上冲突（无法区分第 14 位是流水还是校验）。
+ * 对家庭使用足够；真到了 1000 题/天，应该换更长的编号方案，而不是悄悄截断。
  */
 export function formatQuestionNo(code: string, dateStamp: string, serial: number): string {
-    const serialStr = String(serial).padStart(3, "0");
-    return `${code}${dateStamp}${serialStr}`;
+    if (serial > 999) throw new Error("当日流水超过 999，题号方案需要升级（见 question-no.ts 注释）");
+    const base = `${code}${dateStamp}${String(serial).padStart(3, "0")}`;
+    return base + questionNoCheckChar(base);
 }
 
 /**

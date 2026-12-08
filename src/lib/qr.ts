@@ -19,7 +19,13 @@ export async function makeQrDataUrl(
     return QRCode.toDataURL(text, {
         width,
         margin,
-        errorCorrectionLevel: "M",
+        /**
+         * 【2026-12-08】M(15%) → Q(25%)。
+         * 实测：14 字符在 Q 下仍是 v1（21×21），**模块大小一点不变**，
+         * 等于白得 10 个百分点的容错；H 会升到 v2（25×25），同样 14mm 下模块细 16%，
+         * 不放大反而更难扫，所以不用 H。
+         */
+        errorCorrectionLevel: "Q",
         color: { dark: "#000000ff", light: "#ffffffff" },
     });
 }

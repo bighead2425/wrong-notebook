@@ -19,7 +19,7 @@
  */
 
 import { parsePageCode } from '@/lib/volume-code';
-import { QUESTION_NO_PREFIXES } from '@/lib/question-no';
+import { QUESTION_NO_PREFIXES, verifyQuestionNo } from '@/lib/question-no';
 import {
     safeParseRecoverReading,
     type RecoverReadingFromSchema,
@@ -33,7 +33,12 @@ import {
  *
  * ⚠️ 中间**绝不能**出现换行 —— 用 `\d` 而不是 `[\s\S]`；外部空白由 `trim()` 收掉。
  */
-const QUESTION_NO_RE = /^([A-Z]{2})(\d{8})(\d{3,})$/;
+/**
+ * 【2026-12-08】题号从 13 位变 14 位（末位是 ISO 7064 校验字符）。
+ * 流水固定 3 位（formatQuestionNo 已限制 ≤999），所以长度是确定的：
+ *   13 位 = 旧号（不校验）；14 位 = 新号（必须校验）。
+ */
+const QUESTION_NO_RE = /^([A-Z]{2})(\d{8})(\d{3})([0-9A-Z])?$/;
 
 /**
  * 从二维码原文里取题号。
@@ -48,6 +53,8 @@ export function parseQuestionNo(raw: string | null | undefined): string | null {
     if (!m) return null;
     // 前缀必须是 10 个学科简拼之一 —— 否则 `RE…`/`BU…`（卷号）会被误当题号
     if (!QUESTION_NO_PREFIXES.includes(m[1])) return null;
+    // 14 位必须过校验；**校验失败直接判"认不出"，绝不截成 13 位**
+    if (!verifyQuestionNo(s)) return null;
     return s;
 }
 
