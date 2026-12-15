@@ -14,6 +14,7 @@
 
 import { getAppConfig, getActiveOpenAIConfig } from "@/lib/config";
 import { createLogger } from "@/lib/logger";
+import { buildThinkingParams } from "@/lib/ai/thinking-params";
 
 const logger = createLogger('ai:text-chat');
 
@@ -91,6 +92,13 @@ export async function chatText(options: {
                         ],
                         max_tokens: maxTokens,
                         temperature: 0.4,
+                        /**
+                         * 【2026-12-15 审计】**思考参数必须和 Provider 走同一套规则**。
+                         * 这里原来一个都不带 ⇒ GLM-5 按默认最高档思考：文本整理实测
+                         * 60 秒起步，加上 8192 预算直接拖过 120 秒超时（AbortError）。
+                         * 接上 buildThinkingParams 后：能关就关，关不掉就 reasoning_effort:'low'。
+                         */
+                        ...buildThinkingParams(inst.capabilities, inst.reasoningEffort),
                     }),
                     signal: controller.signal,
                 });
@@ -270,6 +278,8 @@ export async function chatVision(options: {
                         ],
                         max_tokens: maxTokens,
                         temperature: 0.2,
+                        /* 同 chatText：回录分析也接上思考参数（原来也不带） */
+                        ...buildThinkingParams(inst.capabilities, inst.reasoningEffort),
                     }),
                     signal: controller.signal,
                 });
