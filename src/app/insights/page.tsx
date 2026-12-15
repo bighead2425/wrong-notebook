@@ -1508,6 +1508,12 @@ export default function InsightsPage() {
                                             </span>
                                         </Button>
                                     </div>
+                                    {/* 【2026-12-15 审计】推理模型思考要 50~60 秒：不给提示时用户会以为卡死、反复点 */}
+                                    {aiBusy && (
+                                        <p className="mt-1.5 text-right text-[11px] text-muted-foreground">
+                                            {L('AI 在思考，可能要 1 分钟 —— 别重复点', "AI is thinking — up to ~1 minute. Don't click again.")}
+                                        </p>
+                                    )}
                                 </div>
 
                                 {/* 【2026-10-13】暂存条（草稿）的**出口**。

@@ -1307,7 +1307,7 @@ export default function RecoverPage() {
             decoding: L("读二维码…", "Reading QR…"),
             "reading-code": L("二维码没读到，改看左上角编号…", "QR missed — reading the code at top-left…"),
             "looking-up": L("查这道题…", "Looking up…"),
-            analyzing: L("AI 正在读她的手写…", "AI is reading her notes…"),
+            analyzing: L("AI 正在读她的手写…（约 1 分钟）", "AI is reading her notes… (~1 min)"),
         })[step];
 
     const total = cards.length + reviewCards.length;

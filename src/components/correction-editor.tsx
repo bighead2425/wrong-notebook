@@ -201,9 +201,7 @@ export function CorrectionEditor({ initialData, onSave, onCancel, imagePreview, 
             });
 
             if (requestBody.imageBase64) {
-                console.log("[Reanswer] Sending image + text (Image available for mistake analysis)");
             } else {
-                console.log("[Reanswer] Sending text only (No image available)");
             }
 
             frontendLogger.info('[Reanswer]', 'Sending request', { timeout: aiTimeout });

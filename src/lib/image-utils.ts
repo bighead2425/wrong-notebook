@@ -54,12 +54,10 @@ export async function compressImage(
                     compressed = canvas.toDataURL('image/jpeg', currentQuality);
                     const newSize = (compressed.length * 3) / 4 / 1024 / 1024;
 
-                    console.log(`压缩质量: ${currentQuality.toFixed(1)}, 大小: ${newSize.toFixed(2)}MB`);
 
                     if (newSize <= maxSizeMB) break;
                 }
 
-                console.log(`原始文件: ${(file.size / 1024 / 1024).toFixed(2)}MB, 压缩后: ${((compressed.length * 3) / 4 / 1024 / 1024).toFixed(2)}MB`);
 
                 resolve(compressed);
             };
@@ -82,13 +80,10 @@ export async function processImageFile(file: File): Promise<string> {
     const fileSizeMB = file.size / 1024 / 1024;
     const threshold = 1; // 1MB 阈值
 
-    console.log(`文件大小: ${fileSizeMB.toFixed(2)}MB`);
 
     if (fileSizeMB > threshold) {
-        console.log('文件超过阈值，开始压缩...');
         return await compressImage(file, threshold);
     } else {
-        console.log('文件大小合适，无需压缩');
         // 直接返回 Base64
         return new Promise((resolve, reject) => {
             const reader = new FileReader();

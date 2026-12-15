@@ -137,7 +137,6 @@ export function UploadZone({ onImageSelect, isAnalyzing, onManualInput, compact 
             if (controller && (displaySurface === 'browser' || displaySurface === 'window')) {
                 try {
                     controller.setFocusBehavior('no-focus-change');  // 关键：不切换焦点到选中标签页
-                    console.log('✅ 已设置不切换焦点行为');
                 } catch (e) {
                     console.warn('⚠️ 无法设置焦点行为:', e);
                 }
@@ -191,7 +190,6 @@ export function UploadZone({ onImageSelect, isAnalyzing, onManualInput, compact 
                         type: 'image/png'
                     });
                     onImageSelect(file);
-                    console.log('✅ 截图完成，当前页面未跳转');
                 } else {
                     alert('截图转换失败');
                 }

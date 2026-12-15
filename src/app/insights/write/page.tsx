@@ -783,6 +783,12 @@ export default function InsightWritePage() {
                         <span className="hidden sm:inline">{aiBusy ? L("整理中", "Tidying") : L("整理", "Tidy")}</span>
                     </Button>
                     </div>
+                    {/* 推理模型思考要 50~60 秒：给一句预期，免得以为卡死 */}
+                    {aiBusy && (
+                        <p className="mt-1 text-right text-[11px] text-muted-foreground">
+                            {L("AI 在思考，可能要 1 分钟 —— 别重复点", "AI is thinking — up to ~1 minute. Don't click again.")}
+                        </p>
+                    )}
                 </div>
 
                 {/* ===== 配图缩略图：有图才出现（没图时不占版面）===== */}
