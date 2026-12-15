@@ -24,6 +24,24 @@ export class TextChatError extends Error {
     }
 }
 
+
+/**
+ * 【2026-12-15 审计 P0】**统一的输出预算 + length 重试**。
+ *
+ * 推理模型的思考也算在 max_tokens 里：回录（视觉）实测思考 1630 tokens /
+ * 日积月累（文本）实测思考 3318 tokens —— 预算给到 2048/4096 就会"思考吃满、
+ * 正文为空"。OpenAI 分支已各自修过，这里抽成公共函数给 Azure / Gemini 用，
+ * 以后新增 provider 也直接复用（预算 8192；空且 finish=length 时以 16384 重试一次）。
+ */
+async function runWithBudget(
+    once: (maxTokens: number) => Promise<{ text: string; finish: string }>,
+): Promise<string> {
+    let out = await once(8192);
+    if (!out.text && out.finish === 'length') out = await once(16384);
+    if (!out.text) throw new TextChatError('AI 返回内容为空（思考占满了输出预算）');
+    return out.text;
+}
+
 function buildUrl(base: string, path: string): string {
     return `${base.replace(/\/+$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
 }
@@ -111,33 +129,31 @@ export async function chatText(options: {
             const url = `${az.endpoint.replace(/\/+$/, "")}/openai/deployments/${az.deploymentName}/chat/completions?api-version=${apiVersion}`;
             logger.info({ url }, 'Text chat via Azure OpenAI');
 
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'api-key': az.apiKey,
-                },
-                body: JSON.stringify({
-                    messages: [
-                        { role: 'system', content: system },
-                        { role: 'user', content: user },
-                    ],
-                    max_tokens: 4096,
-                    temperature: 0.4,
-                }),
-                signal: controller.signal,
+            return runWithBudget(async (maxTokens) => {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'api-key': az.apiKey as string },
+                    body: JSON.stringify({
+                        messages: [
+                            { role: 'system', content: system },
+                            { role: 'user', content: user },
+                        ],
+                        max_tokens: maxTokens,
+                        temperature: 0.4,
+                    }),
+                    signal: controller.signal,
+                });
+                if (!res.ok) {
+                    const detail = await res.text().catch(() => '');
+                    logger.error({ status: res.status, detail }, 'Azure text chat failed');
+                    throw new TextChatError(`AI 接口返回 ${res.status}`, detail);
+                }
+                const j = (await res.json()) as {
+                    choices?: { finish_reason?: string; message?: { content?: string } }[];
+                };
+                const ch = j.choices?.[0];
+                return { text: ch?.message?.content || '', finish: ch?.finish_reason || '' };
             });
-
-            if (!res.ok) {
-                const detail = await res.text().catch(() => '');
-                logger.error({ status: res.status, detail }, 'Azure text chat failed');
-                throw new TextChatError(`AI 接口返回 ${res.status}`, detail);
-            }
-
-            const json = await res.json() as { choices?: { message?: { content?: string } }[] };
-            const text = json.choices?.[0]?.message?.content || '';
-            if (!text) throw new TextChatError('AI 返回内容为空');
-            return text;
         }
 
         // gemini
@@ -150,30 +166,28 @@ export async function chatText(options: {
         const url = `${base.replace(/\/+$/, "")}/v1beta/models/${model}:generateContent?key=${gm.apiKey}`;
         logger.info({ model }, 'Text chat via Gemini');
 
-        const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                contents: [
-                    { role: 'user', parts: [{ text: `${system}\n\n${user}` }] },
-                ],
-                generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
-            }),
-            signal: controller.signal,
+        return runWithBudget(async (maxTokens) => {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ role: 'user', parts: [{ text: `${system}\n\n${user}` }] }],
+                    generationConfig: { temperature: 0.4, maxOutputTokens: maxTokens },
+                }),
+                signal: controller.signal,
+            });
+            if (!res.ok) {
+                const detail = await res.text().catch(() => '');
+                logger.error({ status: res.status, detail }, 'Gemini text chat failed');
+                throw new TextChatError(`AI 接口返回 ${res.status}`, detail);
+            }
+            const j = (await res.json()) as {
+                candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[];
+            };
+            const c = j.candidates?.[0];
+            const text = c?.content?.parts?.map((p) => p.text || '').join('') || '';
+            return { text, finish: c?.finishReason === 'MAX_TOKENS' ? 'length' : (c?.finishReason || '') };
         });
-
-        if (!res.ok) {
-            const detail = await res.text().catch(() => '');
-            logger.error({ status: res.status, detail }, 'Gemini text chat failed');
-            throw new TextChatError(`AI 接口返回 ${res.status}`, detail);
-        }
-
-        const json = await res.json() as {
-            candidates?: { content?: { parts?: { text?: string }[] } }[];
-        };
-        const text = json.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-        if (!text) throw new TextChatError('AI 返回内容为空');
-        return text;
     } finally {
         clearTimeout(timer);
     }
@@ -294,39 +308,37 @@ export async function chatVision(options: {
             const url = `${az.endpoint.replace(/\/+$/, "")}/openai/deployments/${az.deploymentName}/chat/completions?api-version=${apiVersion}`;
             logger.info({ url }, 'Vision chat via Azure OpenAI');
 
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'api-key': az.apiKey,
-                },
-                body: JSON.stringify({
-                    messages: [
-                        { role: 'system', content: system },
-                        {
-                            role: 'user',
-                            content: [
-                                { type: 'text', text: user },
-                                { type: 'image_url', image_url: { url: dataUrl } },
-                            ],
-                        },
-                    ],
-                    max_tokens: 2048,
-                    temperature: 0.2,
-                }),
-                signal: controller.signal,
+            return runWithBudget(async (maxTokens) => {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'api-key': az.apiKey as string },
+                    body: JSON.stringify({
+                        messages: [
+                            { role: 'system', content: system },
+                            {
+                                role: 'user',
+                                content: [
+                                    { type: 'text', text: user },
+                                    { type: 'image_url', image_url: { url: dataUrl } },
+                                ],
+                            },
+                        ],
+                        max_tokens: maxTokens,
+                        temperature: 0.2,
+                    }),
+                    signal: controller.signal,
+                });
+                if (!res.ok) {
+                    const detail = await res.text().catch(() => '');
+                    logger.error({ status: res.status, detail }, 'Azure vision chat failed');
+                    throw new TextChatError(`AI 接口返回 ${res.status}`, detail);
+                }
+                const j = (await res.json()) as {
+                    choices?: { finish_reason?: string; message?: { content?: string } }[];
+                };
+                const ch = j.choices?.[0];
+                return { text: ch?.message?.content || '', finish: ch?.finish_reason || '' };
             });
-
-            if (!res.ok) {
-                const detail = await res.text().catch(() => '');
-                logger.error({ status: res.status, detail }, 'Azure vision chat failed');
-                throw new TextChatError(`AI 接口返回 ${res.status}`, detail);
-            }
-
-            const json = await res.json() as { choices?: { message?: { content?: string } }[] };
-            const text = json.choices?.[0]?.message?.content || '';
-            if (!text) throw new TextChatError('AI 返回内容为空');
-            return text;
         }
 
         // gemini
@@ -339,36 +351,36 @@ export async function chatVision(options: {
         const url = `${base.replace(/\/+$/, "")}/v1beta/models/${model}:generateContent?key=${gm.apiKey}`;
         logger.info({ model }, 'Vision chat via Gemini');
 
-        const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                contents: [
-                    {
-                        role: 'user',
-                        parts: [
-                            { text: `${system}\n\n${user}` },
-                            { inline_data: { mime_type: mimeType, data: imageData } },
-                        ],
-                    },
-                ],
-                generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
-            }),
-            signal: controller.signal,
+        return runWithBudget(async (maxTokens) => {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [
+                        {
+                            role: 'user',
+                            parts: [
+                                { text: `${system}\n\n${user}` },
+                                { inline_data: { mime_type: mimeType, data: imageData } },
+                            ],
+                        },
+                    ],
+                    generationConfig: { temperature: 0.2, maxOutputTokens: maxTokens },
+                }),
+                signal: controller.signal,
+            });
+            if (!res.ok) {
+                const detail = await res.text().catch(() => '');
+                logger.error({ status: res.status, detail }, 'Gemini vision chat failed');
+                throw new TextChatError(`AI 接口返回 ${res.status}`, detail);
+            }
+            const j = (await res.json()) as {
+                candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[];
+            };
+            const c = j.candidates?.[0];
+            const text = c?.content?.parts?.map((p) => p.text || '').join('') || '';
+            return { text, finish: c?.finishReason === 'MAX_TOKENS' ? 'length' : (c?.finishReason || '') };
         });
-
-        if (!res.ok) {
-            const detail = await res.text().catch(() => '');
-            logger.error({ status: res.status, detail }, 'Gemini vision chat failed');
-            throw new TextChatError(`AI 接口返回 ${res.status}`, detail);
-        }
-
-        const json = await res.json() as {
-            candidates?: { content?: { parts?: { text?: string }[] } }[];
-        };
-        const text = json.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-        if (!text) throw new TextChatError('AI 返回内容为空');
-        return text;
     } finally {
         clearTimeout(timer);
     }

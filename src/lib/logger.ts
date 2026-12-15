@@ -106,6 +106,31 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
+/**
+ * 【2026-12-15 审计 P0】JSON 日志里 Error 只剩 {"name":…}。
+ *
+ * 原因：Error 的 message/stack 是**不可枚举**属性，JSON.stringify 会直接丢掉它。
+ * 线上日志就是 `"error":{"name":"TextChatError"}` —— 排障时等于没有错误信息。
+ * ⇒ 序列化前把 Error 转成 {name, message, 自有字段(如 detail), stack 前几行}。
+ */
+function serializeErrorForLog(err: Error): Record<string, unknown> {
+  const own: Record<string, unknown> = {};
+  for (const k of Object.keys(err)) {
+    if (k === 'name' || k === 'message' || k === 'stack') continue;
+    own[k] = (err as unknown as Record<string, unknown>)[k];
+  }
+  return {
+    name: err.name,
+    message: err.message,
+    ...own,
+    stack: (err.stack || '').split('\n').slice(0, 4).join('\n'),
+  };
+}
+
+function logReplacer(_key: string, value: unknown): unknown {
+  return value instanceof Error ? serializeErrorForLog(value) : value;
+}
+
 function formatPrettyLog(
   level: LogLevel,
   timestamp: Date,
@@ -191,7 +216,7 @@ function createLogFunction(level: LogLevel, baseContext: LogContext = {}): (ctx:
         msg: message,
       };
 
-      const output = JSON.stringify(logEntry);
+      const output = JSON.stringify(logEntry, logReplacer);
 
       switch (level) {
         case 'error':
