@@ -5,6 +5,7 @@ import { OpenAIProvider } from '@/lib/ai/openai-provider';
 import { GeminiProvider } from '@/lib/ai/gemini-provider';
 import { AzureOpenAIProvider } from '@/lib/ai/azure-provider';
 import { createLogger } from '@/lib/logger';
+import { badRequest, internalError, unauthorized } from "@/lib/api-errors";
 
 const logger = createLogger('api:ai:test');
 
@@ -96,14 +97,14 @@ export async function POST(request: NextRequest) {
         // 验证登录
         const session = await getServerSession(authOptions);
         if (!session?.user) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+            return unauthorized();
         }
 
         const body: AITestRequest = await request.json();
         const { provider, apiKey, baseUrl, model, endpoint, deploymentName, apiVersion, language = 'zh' } = body;
 
         if (!provider || !apiKey) {
-            return NextResponse.json({ error: 'Missing provider or apiKey' }, { status: 400 });
+            return badRequest('Missing provider or apiKey');
         }
 
         logger.info({ provider, model, baseUrl: baseUrl || endpoint }, 'AI 连接测试开始');
@@ -142,7 +143,7 @@ export async function POST(request: NextRequest) {
                 }
             } else if (provider === 'azure') {
                 if (!endpoint || !deploymentName) {
-                    return NextResponse.json({ error: 'Azure 需要 endpoint 和 deploymentName' }, { status: 400 });
+                    return badRequest('Azure 需要 endpoint 和 deploymentName');
                 }
                 const azure = new AzureOpenAIProvider({
                     apiKey,
@@ -242,9 +243,6 @@ export async function POST(request: NextRequest) {
 
     } catch (error) {
         logger.error({ error }, 'AI 测试 API 异常');
-        return NextResponse.json(
-            { error: error instanceof Error ? error.message : 'Internal server error' },
-            { status: 500 }
-        );
+        return internalError(error instanceof Error ? error.message : 'Internal server error');
     }
 }

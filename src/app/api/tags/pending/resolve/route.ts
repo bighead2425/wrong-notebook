@@ -11,6 +11,7 @@ import { authOptions } from '@/lib/auth';
 import { createLogger } from '@/lib/logger';
 
 import { resolveDataUser } from "@/lib/data-owner";
+import { badRequest, internalError, notFound, unauthorized } from "@/lib/api-errors";
 const logger = createLogger('api:tags:pending:resolve');
 
 interface ResolvedLike {
@@ -25,11 +26,11 @@ export async function POST(req: Request) {
     try {
         const session = await getServerSession(authOptions);
         if (!session?.user?.email) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+            return unauthorized();
         }
 
         const user = await resolveDataUser(session);
-        if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        if (!user) return unauthorized();
 
         const body = await req.json();
         const { itemId, name, tagId, note } = body as {
@@ -40,14 +41,14 @@ export async function POST(req: Request) {
         };
 
         if (!itemId || !name || !tagId) {
-            return NextResponse.json({ error: 'itemId / name / tagId are required' }, { status: 400 });
+            return badRequest('itemId / name / tagId are required');
         }
 
         const item = await prisma.errorItem.findFirst({
             where: { id: itemId, userId: user.id },
             select: { id: true, tagResolution: true, tagDeviation: true, notebookId: true },
         });
-        if (!item) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+        if (!item) return notFound('Not found');
 
         /* 目标节点必须属于本人可见范围（系统标签或自建标签） */
         const tag = await prisma.knowledgeTag.findFirst({
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
             },
             select: { id: true },
         });
-        if (!tag) return NextResponse.json({ error: 'Tag not found' }, { status: 404 });
+        if (!tag) return notFound('Tag not found');
 
         let parsed: ResolvedLike[] = [];
         try {
@@ -93,6 +94,6 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
     } catch (error) {
         logger.error({ error }, 'Failed to resolve pending tag');
-        return NextResponse.json({ error: 'Failed to resolve pending tag' }, { status: 500 });
+        return internalError('Failed to resolve pending tag');
     }
 }

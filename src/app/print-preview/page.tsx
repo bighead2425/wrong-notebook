@@ -949,9 +949,9 @@ function PrintPreviewContent() {
             form.append("paper", opts.paper);
             form.append("range", opts.range);
             const res = await fetch("/api/print/submit", { method: "POST", body: form });
-            const data = (await res.json().catch(() => ({}))) as { ok?: boolean; jobId?: number; error?: string };
+            const data = (await res.json().catch(() => ({}))) as { ok?: boolean; jobId?: number; error?: string; message?: string };
             if (!res.ok || !data.ok) {
-                throw new Error(data.error || (zh ? `提交失败（HTTP ${res.status}）` : `Failed (HTTP ${res.status})`));
+                throw new Error(data.message || data.error || (zh ? `提交失败（HTTP ${res.status}）` : `Failed (HTTP ${res.status})`));
             }
             await markPrinted();
             setPrintStatus(

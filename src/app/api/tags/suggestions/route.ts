@@ -5,6 +5,7 @@ import { getServerSession } from "next-auth";
 import { createLogger } from "@/lib/logger";
 
 import { resolveDataUser } from "@/lib/data-owner";
+import { internalError } from "@/lib/api-errors";
 const logger = createLogger('api:tags:suggestions');
 
 /**
@@ -123,10 +124,7 @@ export async function GET(req: Request) {
         });
     } catch (error) {
         logger.error({ error }, 'Error getting tag suggestions');
-        return NextResponse.json(
-            { message: "Failed to get tag suggestions" },
-            { status: 500 }
-        );
+        return internalError("Failed to get tag suggestions");
     }
 }
 

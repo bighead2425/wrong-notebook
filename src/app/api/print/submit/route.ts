@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { printServerUrl } from "@/lib/print-server";
 import { normalizePrintOptions, normalizePrintServer } from "@/lib/print-route";
 import { createLogger } from "@/lib/logger";
+import { badRequest, createErrorResponse, unauthorized } from "@/lib/api-errors";
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,22 +30,22 @@ const MAX_UPLOAD_BYTES = 40 * 1024 * 1024;
 export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
     if (!session?.user) {
-        return NextResponse.json({ error: '请先登录' }, { status: 401 });
+        return unauthorized('请先登录');
     }
 
     let form: FormData;
     try {
         form = await req.formData();
     } catch {
-        return NextResponse.json({ error: '上传内容读不出来' }, { status: 400 });
+        return badRequest('上传内容读不出来');
     }
 
     const file = form.get('file');
     if (!(file instanceof Blob) || file.size === 0) {
-        return NextResponse.json({ error: '没有收到要打印的文件' }, { status: 400 });
+        return badRequest('没有收到要打印的文件');
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-        return NextResponse.json({ error: '文件太大了（超过 40MB）' }, { status: 413 });
+        return createErrorResponse('文件太大了（超过 40MB）', 413);
     }
 
     /* 四格设置的兜底：前端已经收敛过一次，服务端**再算一次**。
@@ -88,22 +89,14 @@ export async function POST(req: Request) {
         }
         if (!res.ok || !data.success) {
             logger.warn(`EasyPrinter rejected job: HTTP ${res.status} ${text.slice(0, 200)}`);
-            return NextResponse.json(
-                { error: data.error || `共享打印机没接受这个任务（HTTP ${res.status}）` },
-                { status: 502 },
-            );
+            return createErrorResponse(data.error || `共享打印机没接受这个任务（HTTP ${res.status}）`, 502);
         }
         logger.info(`Print job submitted: id=${data.job_id ?? '-'} paper=${opts.paper} duplex=${opts.duplex}`);
         return NextResponse.json({ ok: true, jobId: data.job_id ?? null });
     } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         logger.warn(`EasyPrinter unreachable: ${target} ${msg}`);
-        return NextResponse.json(
-            {
-                error: `连不上共享打印机（${target}）。检查它是否还在运行、以及设置里的地址对不对。`,
-            },
-            { status: 502 },
-        );
+        return createErrorResponse(`连不上共享打印机（${target}）。检查它是否还在运行、以及设置里的地址对不对。`, 502);
     }
 }
 
@@ -121,7 +114,7 @@ export async function POST(req: Request) {
 export async function GET(req: Request) {
     const session = await getServerSession(authOptions);
     if (!session?.user) {
-        return NextResponse.json({ ok: false, error: '请先登录' }, { status: 401 });
+        return unauthorized('请先登录');
     }
     const isAdmin = (session.user as { role?: string }).role === 'admin';
     const candidate = isAdmin ? new URL(req.url).searchParams.get('url') : null;

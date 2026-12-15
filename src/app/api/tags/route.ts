@@ -11,6 +11,7 @@ import { authOptions } from '@/lib/auth';
 import { createLogger } from '@/lib/logger';
 
 import { resolveDataUser } from "@/lib/data-owner";
+import { badRequest, conflict, internalError, notFound, unauthorized } from "@/lib/api-errors";
 const logger = createLogger('api:tags');
 
 interface TagTreeNode {
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
         const session = await getServerSession(authOptions);
         const owner = await resolveDataUser(session);
             if (!owner) {
-                return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+                return unauthorized();
             }
 
         const { searchParams } = new URL(request.url);
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest) {
         const flat = searchParams.get('flat') === 'true';
 
         if (!subject) {
-            return NextResponse.json({ error: 'Subject is required' }, { status: 400 });
+            return badRequest('Subject is required');
         }
 
         // 获取系统标签 + 当前用户的自定义标签
@@ -124,7 +125,7 @@ export async function GET(request: NextRequest) {
 
     } catch (error) {
         logger.error({ error }, 'Error fetching tags');
-        return NextResponse.json({ error: 'Failed to fetch tags' }, { status: 500 });
+        return internalError('Failed to fetch tags');
     }
 }
 
@@ -137,14 +138,14 @@ export async function POST(request: NextRequest) {
         const session = await getServerSession(authOptions);
         const owner = await resolveDataUser(session);
             if (!owner) {
-                return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+                return unauthorized();
             }
 
         const body = await request.json();
         const { name, subject, parentId } = body;
 
         if (!name || !subject) {
-            return NextResponse.json({ error: 'Name and subject are required' }, { status: 400 });
+            return badRequest('Name and subject are required');
         }
 
         // 检查是否已存在 (在同一父节点下)
@@ -159,7 +160,7 @@ export async function POST(request: NextRequest) {
         });
 
         if (existing) {
-            return NextResponse.json({ error: 'Tag already exists in this group' }, { status: 409 });
+            return conflict('Tag already exists in this group');
         }
 
         // 创建自定义标签
@@ -177,7 +178,7 @@ export async function POST(request: NextRequest) {
 
     } catch (error) {
         logger.error({ error }, 'Error creating tag');
-        return NextResponse.json({ error: 'Failed to create tag' }, { status: 500 });
+        return internalError('Failed to create tag');
     }
 }
 
@@ -191,14 +192,14 @@ export async function DELETE(request: NextRequest) {
         const session = await getServerSession(authOptions);
         const owner = await resolveDataUser(session);
             if (!owner) {
-                return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+                return unauthorized();
             }
 
         const { searchParams } = new URL(request.url);
         const tagId = searchParams.get('id');
 
         if (!tagId) {
-            return NextResponse.json({ error: 'Tag ID is required' }, { status: 400 });
+            return badRequest('Tag ID is required');
         }
 
         // 只能删除自己的自定义标签
@@ -211,7 +212,7 @@ export async function DELETE(request: NextRequest) {
         });
 
         if (!tag) {
-            return NextResponse.json({ error: 'Tag not found or not deletable' }, { status: 404 });
+            return notFound('Tag not found or not deletable');
         }
 
         /**
@@ -241,6 +242,6 @@ export async function DELETE(request: NextRequest) {
 
     } catch (error) {
         logger.error({ error }, 'Error deleting tag');
-        return NextResponse.json({ error: 'Failed to delete tag' }, { status: 500 });
+        return internalError('Failed to delete tag');
     }
 }

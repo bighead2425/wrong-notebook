@@ -1132,7 +1132,7 @@ export function SettingsDialog({
                                                             setPrintTest(
                                                                 d.ok && d.reachable
                                                                     ? { ok: true, text: zh ? `已连上：${d.target}` : `Connected: ${d.target}` }
-                                                                    : { ok: false, text: d.error || (zh ? "连不上" : "Unreachable") },
+                                                                    : { ok: false, text: d.message || d.error || (zh ? "连不上" : "Unreachable") },
                                                             );
                                                         } catch {
                                                             setPrintTest({ ok: false, text: zh ? "连不上" : "Unreachable" });

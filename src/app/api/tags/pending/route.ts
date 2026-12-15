@@ -18,6 +18,7 @@ import { buildResolverIndex } from '@/lib/tag-resolve';
 import { normalizeTagName } from '@/lib/ai/tag-ref';
 
 import { resolveDataUser } from "@/lib/data-owner";
+import { internalError, unauthorized } from "@/lib/api-errors";
 const logger = createLogger('api:tags:pending');
 
 interface ResolvedLike {
@@ -32,11 +33,11 @@ export async function GET() {
     try {
         const session = await getServerSession(authOptions);
         if (!session?.user?.email) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+            return unauthorized();
         }
 
         const user = await resolveDataUser(session);
-        if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        if (!user) return unauthorized();
 
         /**
          * SQLite 没有 JSON 查询能力，用字符串匹配即可。
@@ -121,6 +122,6 @@ export async function GET() {
         return NextResponse.json({ items, total: items.length });
     } catch (error) {
         logger.error({ error }, 'Failed to list pending tags');
-        return NextResponse.json({ error: 'Failed to list pending tags' }, { status: 500 });
+        return internalError('Failed to list pending tags');
     }
 }

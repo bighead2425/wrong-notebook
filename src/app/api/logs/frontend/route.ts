@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
+import { createErrorResponse, internalError } from "@/lib/api-errors";
 
 const logger = createLogger('frontend-logs');
 
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
   try {
     const declared = Number(request.headers.get("content-length") || 0);
     if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
-      return NextResponse.json({ success: false, error: "payload too large" }, { status: 413 });
+      return createErrorResponse("payload too large", 413);
     }
 
     const body = await request.json();
@@ -101,6 +102,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, count: logs.length });
   } catch (error) {
     logger.error({ error }, 'Failed to process frontend log');
-    return NextResponse.json({ success: false }, { status: 500 });
+    return internalError();
   }
 }
