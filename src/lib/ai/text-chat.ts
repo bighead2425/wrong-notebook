@@ -49,36 +49,57 @@ export async function chatText(options: {
             const url = buildUrl(inst.baseUrl || 'https://api.openai.com/v1', '/chat/completions');
             logger.info({ url, model: inst.model }, 'Text chat via OpenAI-compatible endpoint');
 
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${inst.apiKey}`,
-                },
-                body: JSON.stringify({
-                    model: inst.model,
-                    messages: [
-                        { role: 'system', content: system },
-                        { role: 'user', content: user },
-                    ],
-                    max_tokens: 4096,
-                    temperature: 0.4,
-                }),
-                signal: controller.signal,
-            });
-
-            if (!res.ok) {
-                const detail = await res.text().catch(() => '');
-                logger.error({ status: res.status, detail }, 'OpenAI text chat failed');
-                throw new TextChatError(`AI 接口返回 ${res.status}`, detail);
-            }
-
-            const json = await res.json() as {
-                choices?: { message?: { content?: string } }[];
+            /**
+             * 【2026-12-15 又踩一次】**推理模型的思考会吃光 max_tokens。**
+             *
+             * 实测 glm-5.3-flash 跑日积月累的提示词：思考 3318 tokens、正文只 188 字，
+             * 4096 的预算已经贴着天花板（一次跑了 62 秒）。入料再长一点——比如带上
+             * 8 条旧积累——思考就超 4096 ⇒ finish=length、content 为空
+             * ⇒ 前端只看到"AI 失败"。视觉那条路 12-07 已经修过，文本这条路当时没动。
+             * ⇒ 预算 4096 → 8192；仍为空且是 length 截断时再以 16384 重试一次。
+             */
+            const readOnce = async (maxTokens: number) => {
+                const r = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${inst.apiKey}`,
+                    },
+                    body: JSON.stringify({
+                        model: inst.model,
+                        messages: [
+                            { role: 'system', content: system },
+                            { role: 'user', content: user },
+                        ],
+                        max_tokens: maxTokens,
+                        temperature: 0.4,
+                    }),
+                    signal: controller.signal,
+                });
+                if (!r.ok) {
+                    const detail = await r.text().catch(() => '');
+                    logger.error({ status: r.status, detail }, 'OpenAI text chat failed');
+                    throw new TextChatError(`AI 接口返回 ${r.status}`, detail);
+                }
+                const j = (await r.json()) as {
+                    choices?: { finish_reason?: string; message?: { content?: string; reasoning_content?: string } }[];
+                    usage?: unknown;
+                };
+                const ch = j.choices?.[0];
+                const text = ch?.message?.content || '';
+                if (!text) {
+                    logger.warn(
+                        { finish: ch?.finish_reason, reasoningLen: (ch?.message?.reasoning_content || '').length, usage: j.usage, maxTokens },
+                        'Text chat returned empty content',
+                    );
+                }
+                return { text, finish: ch?.finish_reason || '' };
             };
-            const text = json.choices?.[0]?.message?.content || '';
-            if (!text) throw new TextChatError('AI 返回内容为空');
-            return text;
+
+            let out = await readOnce(8192);
+            if (!out.text && out.finish === 'length') out = await readOnce(16384);
+            if (!out.text) throw new TextChatError('AI 返回内容为空（思考占满了输出预算）');
+            return out.text;
         }
 
         if (provider === 'azure') {
