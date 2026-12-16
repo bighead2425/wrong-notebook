@@ -107,6 +107,12 @@ export async function POST(req: Request) {
                 status: 'final',
                 ...(bodySubject ? { subject: bodySubject } : {}),
                 content: { not: null },
+                /**
+                 * 【2026-12-16】**不能把自己带进"同类旧条目"**。
+                 * 重写旧卡时实测：AI 在段里写"和你 JL20261207001 记的是同一个坑"——回指了本条自己。
+                 * 按题号排除当前这一条，模型就只会看到别的卡。
+                 */
+                ...(errorItemNo ? { NOT: { errorItemNo } } : {}),
             },
             orderBy: { createdAt: 'desc' },
             take: 8,
