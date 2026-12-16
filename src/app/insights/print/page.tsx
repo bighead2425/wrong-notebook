@@ -70,6 +70,17 @@ import {
     type InsightPrintRow,
 } from '@/components/print/insight-sheet';
 import { SheetZoom } from '@/components/print/sheet-zoom';
+/** 【2026-12-16】打印出口：与打印预览页同一套（本机 / 共享 / 每次询问） */
+import { PrintOptionsDialog, PrintRouteDialog } from '@/components/print/print-dialogs';
+import {
+    detectDevice,
+    readRememberedRoute,
+    resolveRoute,
+    storeRememberedRoute,
+    type PrintOptions,
+    type PrintSettings,
+} from '@/lib/print-route';
+import { buildPrintPdf, captureTargets } from '@/lib/print-pdf';
 import { InsightScanView } from '@/components/insight-scan-view';
 import { buildPageCode } from '@/lib/volume-code';
 // 【2026-10-19 如如】同词头：印积累纸时主积累在前、附积累在后
@@ -731,6 +742,31 @@ function VolumePaper({
     const [editingTitle, setEditingTitle] = useState(false);
     const [titleDraft, setTitleDraft] = useState('');
 
+    /* ===== 【2026-12-16】打印出口（与 print-preview 同一套）=====
+       原来这里只有 `window.print()`：既不问"在哪里打印"，手机上也印不出来。
+       现在读 `/api/print/settings`：电脑默认本机、手机默认共享，设为"每次询问"时弹窗。 */
+    const [printCfg, setPrintCfg] = useState<PrintSettings | null>(null);
+    const [routeAskOpen, setRouteAskOpen] = useState(false);
+    const [optionsOpen, setOptionsOpen] = useState(false);
+    const [printBusy, setPrintBusy] = useState(false);
+    const [printStatus, setPrintStatus] = useState<string | null>(null);
+    const [printError, setPrintError] = useState<string | null>(null);
+    const [printPageCount, setPrintPageCount] = useState(1);
+    const [printDone, setPrintDone] = useState(false);
+
+    useEffect(() => {
+        let alive = true;
+        fetch('/api/print/settings', { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d: { desktop?: PrintSettings['desktop']; mobile?: PrintSettings['mobile'] } | null) => {
+                if (alive && d) setPrintCfg({ desktop: d.desktop, mobile: d.mobile });
+            })
+            .catch(() => {
+                /* 读不到就按默认出口（电脑本机 / 手机共享） */
+            });
+        return () => { alive = false; };
+    }, []);
+
     /** 草稿：条目顺序 / 每条图缩放 / 整卷留白行数 */
     const [order, setOrder] = useState<string[]>([]);
     const [figures, setFigures] = useState<Record<string, number>>({});
@@ -993,9 +1029,87 @@ function VolumePaper({
      * 打印：改过没保存时先确认 —— 否则印出来的是改动后的版面、库里还是旧的。
      * （与顶栏/左栏那几处同一句文案，走同一个纯逻辑。）
      */
-    const doPrint = () => {
+    /** 等纸面能拍/能印（图片解码完）—— 与 print-preview 同一道门 */
+    const waitPaperReady = async () => {
+        await whenImagesSettled();
+        await whenImagesDecoded(document.querySelector('.print-sheet'));
+    };
+
+    const doLocalPrint = async () => {
+        await waitPaperReady();
+        setTimeout(() => window.print(), 120);
+    };
+
+    const openSharedDialog = () => {
+        setPrintError(null);
+        setPrintStatus(null);
+        setPrintDone(false);
+        const root = document.querySelector('.print-sheet') ?? document;
+        setPrintPageCount(Math.max(1, captureTargets(root).length));
+        setOptionsOpen(true);
+    };
+
+    const doSharedPrint = async (opts: PrintOptions) => {
+        setPrintBusy(true);
+        setPrintError(null);
+        setPrintDone(false);
+        setPrintStatus(L('正在把纸面拍成图…', 'Rendering pages…'));
+        try {
+            await waitPaperReady();
+            const root = document.querySelector('.print-sheet') ?? document;
+            let targets = captureTargets(root);
+            if (opts.range === 'current') targets = targets.slice(0, 1);
+            if (targets.length === 0) throw new Error(L('这页上没有可打印的纸面', 'Nothing to print'));
+
+            const blob = await buildPrintPdf(targets, opts.paper, (done, total) => {
+                setPrintStatus(L(`正在生成第 ${done}/${total} 页…`, `Rendering page ${done}/${total}…`));
+            });
+            setPrintStatus(L('正在送到打印机…', 'Sending to printer…'));
+
+            const form = new FormData();
+            form.append('file', blob, `wrong-notebook-insights-${Date.now()}.pdf`);
+            form.append('copies', String(opts.copies));
+            form.append('duplex', opts.duplex);
+            form.append('paper', opts.paper);
+            form.append('range', opts.range);
+            const res = await fetch('/api/print/submit', { method: 'POST', body: form });
+            const data = (await res.json().catch(() => ({}))) as { ok?: boolean; jobId?: number; error?: string; message?: string };
+            if (!res.ok || !data.ok) {
+                throw new Error(data.message || data.error || L(`提交失败（HTTP ${res.status}）`, `Failed (HTTP ${res.status})`));
+            }
+            setPrintStatus(
+                data.jobId
+                    ? L(`已送到打印机（任务 ${data.jobId}），纸会从打印机出来。`, `Sent to printer (job ${data.jobId}).`)
+                    : L('已送到打印机，纸会从打印机出来。', 'Sent to printer.'),
+            );
+            setPrintDone(true);
+        } catch (error) {
+            setPrintError(error instanceof Error ? error.message : String(error));
+        } finally {
+            setPrintBusy(false);
+        }
+    };
+
+    /**
+     * 打印：改过没保存时先确认 —— 否则印出来的是改动后的版面、库里还是旧的。
+     * 【2026-12-16】再按设置决定"在哪里打印"：本机（浏览器）/ 共享（EasyPrinter）/ 每次询问。
+     */
+    const handlePrint = async () => {
         if (shouldWarnBeforeLeaving(dirty) && !window.confirm(unsavedLeaveMessage(zh, '打印', 'Print'))) return;
-        window.print();
+        const device = detectDevice(
+            typeof navigator === 'undefined' ? '' : navigator.userAgent,
+            typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0,
+        );
+        const route = resolveRoute(device, printCfg, readRememberedRoute());
+        if (route === 'local') {
+            await doLocalPrint();
+            return;
+        }
+        if (route === 'shared') {
+            openSharedDialog();
+            return;
+        }
+        setRouteAskOpen(true);
     };
 
     const saveTitle = async () => {
@@ -1138,7 +1252,7 @@ function VolumePaper({
                     <ScanLine className="mr-1.5 h-3.5 w-3.5" />
                     {L('扫码图', 'Scan view')}
                 </Button>
-                <Button size="sm" onClick={doPrint}>
+                <Button size="sm" onClick={() => void handlePrint()}>
                     <Printer className="mr-1.5 h-3.5 w-3.5" />
                     {L('打印', 'Print')}
                 </Button>
@@ -1237,6 +1351,38 @@ function VolumePaper({
                     ))}
                 </div>
             )}
+
+            {/* 【2026-12-16】打印出口：与打印预览页同一套两个窗（只在打开时挂载，状态才干净） */}
+            <div className="no-print">
+                {routeAskOpen && (
+                    <PrintRouteDialog
+                        open
+                        onOpenChange={(v) => { if (!v) setRouteAskOpen(false); }}
+                        onPick={(picked, remember) => {
+                            setRouteAskOpen(false);
+                            storeRememberedRoute(remember ? picked : null);
+                            if (picked === 'local') {
+                                void doLocalPrint();
+                            } else {
+                                openSharedDialog();
+                            }
+                        }}
+                    />
+                )}
+                {optionsOpen && (
+                    <PrintOptionsDialog
+                        open
+                        onOpenChange={(v) => { if (!v) setOptionsOpen(false); }}
+                        paper={buildPaper.id}
+                        pageCount={printPageCount}
+                        busy={printBusy}
+                        done={printDone}
+                        status={printStatus}
+                        error={printError}
+                        onConfirm={(opts) => { void doSharedPrint(opts); }}
+                    />
+                )}
+            </div>
         </div>
     );
 }

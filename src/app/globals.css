@@ -923,7 +923,12 @@
     /* 【2026-10-24 幅面】这两行原来写死 152mm / -15mm（= B5）。
        现在跟着纸走，默认值仍是 B5 ⇒ 不设变量时与之前一字不差。
        一个 A4 纸：内容 180mm、整纸 210mm ⇒ 负边距要 -29mm 才在 152mm 的内容列里居中。 */
-    width: var(--paper-content-w, 152mm);
+    /* 【2026-12-16 修】**宽度要把打孔位减掉**：内容是 content-box，padding 里又加了
+       `15mm + 打孔位`。原来 width=152 + padding 15+15+12 = 194mm，比真 B5 的 182mm
+       宽出 12mm —— 屏幕上纸被撑宽、右边超出一截（看起来像 A4、且与 SheetZoom 按 182 算的对不上）。
+       真纸宽度 = 边框盒：内容(152 − 打孔 12) + 左 15+12 + 右 15 = 182 ✓；A4 同理 210 ✓。
+       打印态的 border-box 规则（内容 140）本来就算对了，别动。 */
+    width: calc(var(--paper-content-w, 152mm) - var(--punch-l, 0mm) - var(--punch-r, 0mm));
     margin: 0 var(--paper-pad-x, -15mm) 10mm;
     padding-top: 15mm;
     padding-bottom: 15mm;
