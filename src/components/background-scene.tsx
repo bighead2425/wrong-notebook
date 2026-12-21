@@ -55,7 +55,6 @@ import { useEffect, type CSSProperties } from "react";
  */
 
 const BG_ATTR = "bg";
-const PAUSE_ATTR = "bg-paused";
 
 /** 星点色：单一暖白 —— 彩色菱形是"贴纸感"的来源，已去掉。 */
 const STAR_INK = "#F2EDE2";
@@ -261,8 +260,11 @@ export function applyBackgroundEffects(s?: Partial<EffectSettings>) {
 export function BackgroundScene() {
     useEffect(() => {
         const sync = () => {
-            if (document.hidden) document.documentElement.dataset[PAUSE_ATTR] = "1";
-            else delete document.documentElement.dataset[PAUSE_ATTR];
+            /* 【2026-12-21】`dataset["bg-paused"]` 带连字符会被 DOMStringMap 拒绝（抛 SyntaxError），
+               页面每次加载都报错、切后台也停不下动画。改用驼峰属性名 bgPaused
+               —— 它对应的正是 CSS 里的 `data-bg-paused`。 */
+            if (document.hidden) document.documentElement.dataset.bgPaused = "1";
+            else delete document.documentElement.dataset.bgPaused;
         };
         sync();
         document.addEventListener("visibilitychange", sync);
