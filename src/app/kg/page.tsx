@@ -131,10 +131,47 @@ export default async function KgPage({
                   where: { editionId: edition, grade },
                   select: { topicId: true, unit: true, term: true },
               });
-    const unitOf = new Map(editionEntries.map((e) => [e.topicId, e.unit || "未归档"]));
-    const visibleTopics = edition === "renjiao" ? topics : topics.filter((t) => unitOf.has(t.id));
-    const unmappedCount = topics.length - visibleTopics.length;
-    const groupKey = (t: TopicRow) => (edition === "renjiao" ? t.chapter || "未归档" : unitOf.get(t.id) || "未归档");
+    /**
+     * 【2026-12-22 修】**版本视图按映射选知识点，不能再按 KgTopic.grade 过滤。**
+     *
+     * 实测北师大新版五年级上册：小数的意义/比较大小/小数加减法/三角形三边与内角和/
+     * 鸡兔同笼等在人教版是四年级内容、分数乘法是六年级内容 —— 共 10 个知识点。
+     * 原来先按人教年级筛、再和映射取交集 ⇒ 北师大版五年级直接**整块缺了**
+     * 第一单元、第二单元、数学好玩 和下册的分数乘法，看着不像课本。
+     * 换了教材版本，年级归属就该以映射条目为准（KgEditionEntry.grade）。
+     */
+    const entryTopicIds = [...new Set(editionEntries.map((e) => e.topicId))];
+    const editionTopics =
+        edition === "renjiao"
+            ? []
+            : await prisma.kgTopic.findMany({
+                  where: { id: { in: entryTopicIds } },
+                  orderBy: [{ semester: "asc" }, { chapter: "asc" }, { name: "asc" }],
+                  select: {
+                      id: true,
+                      name: true,
+                      chapter: true,
+                      semester: true,
+                      type: true,
+                      masteryCriteria: true,
+                      standards: true,
+                      description: true,
+                  },
+              });
+    const entryByTopic = new Map(editionEntries.map((e) => [e.topicId, e]));
+    const entryIdSet = new Set(entryTopicIds);
+    /** 册别：映射条目的 term 是「上/下」（下册仍是旧版目录，单元用汉字序号） */
+    const termLabelOf = (term: string | null | undefined) => (term === "上" ? "上册" : term === "下" ? "下册" : "");
+    const visibleTopics: TopicRow[] = edition === "renjiao" ? topics : editionTopics;
+    /** 人教版同年级里没落到当前版本的知识点 */
+    const unmappedCount = edition === "renjiao" ? 0 : topics.filter((t) => !entryIdSet.has(t.id)).length;
+    const groupKey = (t: TopicRow) => {
+        if (edition === "renjiao") return t.chapter || "未归档";
+        const en = entryByTopic.get(t.id);
+        const unit = en?.unit || "未归档";
+        const term = termLabelOf(en?.term);
+        return term ? `${term} · ${unit}` : unit;
+    };
 
     const ids = visibleTopics.map((t) => t.id);
     const [edges, questionCounts] = await Promise.all([
@@ -158,14 +195,23 @@ export default async function KgPage({
         chapters.get(key)!.push(t);
     }
     const chapterKeys = [...chapters.keys()];
-    /* 北师大版本按「册 → 单元号」排序；人教版保持原顺序（它本身就是教材顺序） */
+    /* 【2026-12-22】版本视图按「册（上册在前）→ 单元号」排序；下册旧教材用「一 分数加减法」
+       这种汉字序号，也要认（原来只认「第X单元」，下册整批排成乱序）。 */
     const CN_NUM: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
-    const unitMeta = new Map<string, { term: string; num: number }>();
+    const unitMeta = new Map<string, { termRank: number; num: number }>();
     for (const e of editionEntries) {
-        const u = e.unit || "未归档";
-        if (!unitMeta.has(u)) {
-            const m = /第([一二三四五六七八九十]+)单元/.exec(u);
-            unitMeta.set(u, { term: e.term || "", num: m ? CN_NUM[m[1]] ?? 99 : 99 });
+        const unit = e.unit || "未归档";
+        const term = termLabelOf(e.term);
+        const key = term ? `${term} · ${unit}` : unit;
+        if (!unitMeta.has(key)) {
+            const m = /第([一二三四五六七八九十]+|\d+)单元/.exec(unit) || /^([一二三四五六七八九十]+)[\s、.．]/.exec(unit);
+            let num = 99;
+            if (m) {
+                const cn = CN_NUM[m[1]];
+                const dg = Number(m[1]);
+                num = cn ?? (Number.isFinite(dg) ? dg : 99);
+            }
+            unitMeta.set(key, { termRank: e.term === "上" ? 0 : e.term === "下" ? 1 : 2, num });
         }
     }
     const displayChapterKeys =
@@ -174,24 +220,34 @@ export default async function KgPage({
             : [...chapterKeys].sort((a, b) => {
                   const A = unitMeta.get(a);
                   const B = unitMeta.get(b);
-                  const byTerm = (A?.term || "").localeCompare(B?.term || "");
-                  return byTerm !== 0 ? byTerm : (A?.num ?? 99) - (B?.num ?? 99);
+                  return (
+                      (A?.termRank ?? 9) - (B?.termRank ?? 9) ||
+                      (A?.num ?? 99) - (B?.num ?? 99) ||
+                      a.localeCompare(b, "zh")
+                  );
               });
+    /** 按展示顺序铺平，供「全部知识点」视图使用（顺序与左侧目录一致） */
+    const orderedTopics = displayChapterKeys.flatMap((k) => chapters.get(k) || []);
     /**
      * 【2026-12-03】默认落在**知识点最多的章节**，而不是第一章节。
      * 原因：第一章节常常只有 1 个知识点（如「观察简单组合体」），
      * 打开就是一张空图，第一印象像坏了。默认给内容最满的那章，才看得出这是一张图。
      */
-    /* 优先在「上册」里挑最满的一章：孩子当前在读上学期，默认落到下册会显得错位 */
-    const shangKeys = chapterKeys.filter((k) => (chapters.get(k) || []).some((t) => t.semester === "上"));
-    const busiest = (shangKeys.length ? shangKeys : chapterKeys).reduce(
+    /* 优先在「上册」里挑最满的一章：孩子当前在读上学期，默认落到下册会显得错位。
+       版本视图的册别看映射条目的 term（不能看 topic.semester：那是人教版的册别） */
+    const shangKeys =
+        edition === "renjiao"
+            ? chapterKeys.filter((k) => (chapters.get(k) || []).some((t) => t.semester === "上"))
+            : displayChapterKeys.filter((k) => unitMeta.get(k)?.termRank === 0);
+    const candidateKeys = shangKeys.length ? shangKeys : displayChapterKeys;
+    const busiest = candidateKeys.reduce(
         (best, k) => ((chapters.get(k)?.length || 0) > (chapters.get(best)?.length || 0) ? k : best),
-        (shangKeys.length ? shangKeys : chapterKeys)[0] || "",
+        candidateKeys[0] || "",
     );
     const ALL = "__all__";
     const currentChapter =
         sp.chapter === ALL ? ALL : sp.chapter && chapters.has(sp.chapter) ? sp.chapter : busiest;
-    const nodes = currentChapter === ALL ? visibleTopics : chapters.get(currentChapter) || [];
+    const nodes = currentChapter === ALL ? orderedTopics : chapters.get(currentChapter) || [];
 
     /* 本章内的先修关系 + 分层（最长路径） */
     const nodeIds = new Set(nodes.map((n) => n.id));
@@ -237,18 +293,25 @@ export default async function KgPage({
         list.forEach((n, i) => pos.set(n.id, { x: 10 + d * COL_W, y: 16 + i * ROW_H }));
     }
 
+    /* 【2026-12-22】先修/后续的名字从「人教同年级 + 本版本可见」里找：
+       版本视图里同章节点可能来自别的（人教）年级，只看 topics 会退化成显示 id */
+    const nameOf = new Map<string, string>();
+    for (const t of topics) nameOf.set(t.id, t.name);
+    for (const t of visibleTopics) nameOf.set(t.id, t.name);
+
     /* 默认选中第一个节点：右侧详情一开始就是满的，不至于正文大片空白 */
     const selected = (sp.topic ? nodes.find((n) => n.id === sp.topic) : null) || nodes[0] || null;
+    const selectedEntry = selected && edition !== "renjiao" ? entryByTopic.get(selected.id) : null;
     const selectedPrereqs = selected
         ? edges.filter((e) => e.topicId === selected.id).map((e) => ({
               ...e,
-              name: topics.find((t) => t.id === e.prerequisiteId)?.name || e.prerequisiteId,
+              name: nameOf.get(e.prerequisiteId) || e.prerequisiteId,
           }))
         : [];
     const selectedDependents = selected
         ? edges.filter((e) => e.prerequisiteId === selected.id).map((e) => ({
               ...e,
-              name: topics.find((t) => t.id === e.topicId)?.name || e.topicId,
+              name: nameOf.get(e.topicId) || e.topicId,
           }))
         : [];
     const standardIds = (parseJson<Array<{ id: string }>>(selected?.standards || null) || []).map((s) => s.id);
@@ -344,7 +407,7 @@ export default async function KgPage({
                 />
                 <div className="text-xs text-muted-foreground">
                     {gradeLabel(grade)} · {visibleTopics.length} 个知识点 · {chapterKeys.length} 章
-                    {edition !== "renjiao" && unmappedCount > 0 && ` · 另有 ${unmappedCount} 个未映射到本版本`}
+                    {edition !== "renjiao" && unmappedCount > 0 && ` · 另有 ${unmappedCount} 个人教版同年级知识点未落到本版本`}
                 </div>
             </div>
 
@@ -458,8 +521,11 @@ export default async function KgPage({
                                 <div>
                                     <div className="text-base font-semibold">{selected.name}</div>
                                     <div className="mt-1 text-xs text-muted-foreground">
-                                        {gradeLabel(grade)} · {selected.semester || "—"} · {selected.type || "—"} ·{" "}
-                                        {qCount.get(selected.id) || 0} 道诊断题
+                                        {gradeLabel(grade)} ·{" "}
+                                        {edition === "renjiao"
+                                            ? selected.semester || "—"
+                                            : termLabelOf(selectedEntry?.term) || "—"}{" "}
+                                        · {selected.type || "—"} · {qCount.get(selected.id) || 0} 道诊断题
                                     </div>
                                     <div className="mt-2 flex flex-wrap gap-2">
                                         <Link
