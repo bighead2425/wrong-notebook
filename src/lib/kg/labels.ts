@@ -32,6 +32,36 @@ export function gradeLabel(g: number): string {
 export const KG_GRADES = Array.from({ length: 12 }, (_, i) => i + 1);
 
 /**
+ * 【2026-12-22 视觉重做】上游的英文枚举别直接给用户看。
+ * 题型（KgTopic.type）与难度（KgQuestion.difficulty）在页面上转成中文小标签；
+ * 没收录的值返回空串（宁可不显示，也不漏出 procedural 这类字段值）。
+ */
+const KG_TYPE_LABELS: Record<string, string> = {
+    conceptual: "概念理解",
+    procedural: "程序操作",
+    reasoning: "推理",
+    application: "应用",
+    modeling: "建模",
+};
+
+export function kgTypeLabel(type?: string | null): string {
+    if (!type) return "";
+    return KG_TYPE_LABELS[type] || "";
+}
+
+const KG_DIFFICULTY_LABELS: Record<string, string> = {
+    basic: "基础",
+    standard: "标准",
+    challenge: "挑战",
+    advanced: "进阶",
+};
+
+export function kgDifficultyLabel(difficulty?: string | null): string {
+    if (!difficulty) return "";
+    return KG_DIFFICULTY_LABELS[difficulty] || "";
+}
+
+/**
  * 教材版本。
  * 只放**能完整工作**的版本：
  *   · renjiao：图谱自带的章节就是人教版目录；

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { gradeLabel } from "@/lib/kg/labels";
 import { DiagnoseRunner } from "@/components/kg/diagnose-runner";
 
 /**
@@ -9,6 +10,9 @@ import { DiagnoseRunner } from "@/components/kg/diagnose-runner";
  * 从目标点出发，连对 3 题判掌握并推断 hard 祖先；
  * 答错先给基础确认题，确认仍错就沿 hard 先修回溯，直到找到根因。
  * 会话与作答都落库（KgDiagSession / KgAttempt），刷新不会丢。
+ *
+ * 【2026-12-22 视觉重做】与练一练同一套页头：橙色「诊断」标签 + 路径 → 知识点名 → 说明；
+ * 诊断规则与题目说明收进底部折叠。
  */
 
 export const dynamic = "force-dynamic";
@@ -30,9 +34,9 @@ export default async function KgDiagnosePage({
 
     if (!topic) {
         return (
-            <div className="mx-auto max-w-2xl px-4 py-10">
+            <div className="mx-auto max-w-[620px] px-4 py-12">
                 <p className="text-sm text-muted-foreground">找不到这个知识点。</p>
-                <Link href="/kg" className="mt-3 inline-flex items-center gap-1 text-sm underline">
+                <Link href="/kg" className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium underline underline-offset-4">
                     <ArrowLeft className="h-4 w-4" /> 回知识图谱
                 </Link>
             </div>
@@ -44,32 +48,43 @@ export default async function KgDiagnosePage({
     });
 
     return (
-        <div className="mx-auto max-w-2xl space-y-5 px-4 py-8">
-            <div className="flex items-center gap-3">
+        <div className="mx-auto max-w-[620px] px-4 py-6 sm:py-10">
+            <header className="mb-5 flex items-start gap-3">
                 <Link
                     href={`/kg?topic=${topic.id}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
-                    aria-label="回图谱"
+                    aria-label="回知识图谱"
+                    className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border/70 bg-card text-muted-foreground transition-colors hover:text-foreground"
                 >
                     <ArrowLeft className="h-4 w-4" />
                 </Link>
-                <div>
-                    <h1 className="text-lg font-semibold">诊断：{topic.name}</h1>
-                    <p className="text-xs text-muted-foreground">
-                        {topic.grade} 年级 · {topic.semester || "—"} · {topic.chapter || ""}
-                        {hardPrereqCount > 0 ? ` · 有 ${hardPrereqCount} 个硬先修` : ""}
-                    </p>
+                <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-muted-foreground">
+                        <span className="rounded-full bg-brand px-2 py-0.5 text-brand-foreground">诊断</span>
+                        <span>{topic.chapter || `${gradeLabel(topic.grade)} · ${topic.semester || "—"}`}</span>
+                        {hardPrereqCount > 0 && <span>· 含 {hardPrereqCount} 个硬先修</span>}
+                    </div>
+                    <h1 className="mt-1.5 text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
+                        {topic.name}
+                    </h1>
+                    {topic.description && (
+                        <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{topic.description}</p>
+                    )}
                 </div>
-            </div>
-
-            {topic.description && <p className="text-sm leading-relaxed text-muted-foreground">{topic.description}</p>}
+            </header>
 
             <DiagnoseRunner targetId={topic.id} targetName={topic.name} />
 
-            <p className="text-xs text-muted-foreground">
-                诊断规则：连对 3 题判掌握（并推断先修也已掌握）；答错先补一道更基础的题，仍错则沿硬先修往回找根因。
-                题目为 AI 生成初稿、未经教师审核，答案以课本为准。
-            </p>
+            <details className="mt-8 text-[11px] leading-relaxed text-muted-foreground">
+                <summary className="cursor-pointer list-none text-muted-foreground/80 hover:text-foreground">
+                    诊断规则与题目说明
+                </summary>
+                <p className="mt-2">
+                    诊断规则：连对 3 题判掌握（并推断先修也已掌握）；答错先补一道更基础的题，仍错则沿硬先修往回找根因。
+                </p>
+                <p className="mt-1">
+                    题目来自开源知识图谱项目（CC BY-NC 4.0），为 AI 生成初稿、未经教师审核；答案若有疑问以课本为准。
+                </p>
+            </details>
         </div>
     );
 }

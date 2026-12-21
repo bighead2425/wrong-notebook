@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { House } from "lucide-react";
+import { Check, House } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { KG_SUBJECTS, gradeLabel } from "@/lib/kg/labels";
+import { KG_SUBJECTS, gradeLabel, kgTypeLabel } from "@/lib/kg/labels";
 import { KgFilters } from "@/components/kg/quick-filters";
 import { KgGraph } from "@/components/kg/graph";
 import { ChapterSelect } from "@/components/kg/chapter-select";
@@ -329,10 +329,6 @@ export default async function KgPage({
     const graphNameOf = new Map<string, string>(visibleTopics.map((t) => [t.id, t.name]));
 
     /* 【2026-12-05】手机端：章节下拉 + 纵向清单（横滑胶囊/横向图在手机上违背操作直觉） */
-    const chapterOptions = [
-        { key: "__all__", label: "全部知识点", count: visibleTopics.length },
-        ...displayChapterKeys.map((c) => ({ key: c, label: c, count: chapters.get(c)?.length || 0 })),
-    ];
     const baseQuery = new URLSearchParams({ subject, grade: String(grade), edition }).toString();
     const hardPreOf = new Map<string, string[]>();
     for (const e of innerEdges) {
@@ -372,242 +368,422 @@ export default async function KgPage({
         chapter: currentChapter,
     }).toString();
 
+    const subjectLabel = KG_SUBJECTS.find((s) => s.id === subject)?.label || subject;
+
+    /**
+     * 【2026-12-22 视觉重做】章节的展示拆分：「册」做分组、「单元」做条目。
+     * 原来左栏每行都从「五年级上册 第X单元」或「上册 · 第X单元」开头，已选过年/册还重复十几遍。
+     * · 人教 chapter：「五年级上册 第6单元 多边形的面积」
+     * · 版本视图 key：「上册 · 第五单元 小数的再认识和加减法」
+     */
+    const chapterDisplay = new Map<string, { section: string; label: string }>();
+    for (const k of displayChapterKeys) {
+        if (edition === "renjiao") {
+            const m = /^(.*?[上下]册)\s+(.*)$/.exec(k);
+            chapterDisplay.set(k, m ? { section: m[1], label: m[2] } : { section: "", label: k });
+        } else {
+            const m = /^(上册|下册) · (.*)$/.exec(k);
+            chapterDisplay.set(k, m ? { section: m[1], label: m[2] } : { section: "", label: k });
+        }
+    }
+    const chapterSections: Array<{ title: string; keys: string[] }> = [];
+    for (const k of displayChapterKeys) {
+        const section = chapterDisplay.get(k)?.section || "";
+        const last = chapterSections[chapterSections.length - 1];
+        if (last && last.title === section) last.keys.push(k);
+        else chapterSections.push({ title: section, keys: [k] });
+    }
+    const currentDisplay =
+        currentChapter === ALL
+            ? { section: "", label: "全部知识点" }
+            : chapterDisplay.get(currentChapter) || { section: "", label: currentChapter };
+    /** 手机章节下拉：带上册别，免得上下册混在一列分不清 */
+    const chapterOptions = [
+        { key: ALL, label: "全部知识点", count: visibleTopics.length },
+        ...displayChapterKeys.map((c) => {
+            const d = chapterDisplay.get(c);
+            return {
+                key: c,
+                label: d?.section ? `${d.section} · ${d.label}` : d?.label || c,
+                count: chapters.get(c)?.length || 0,
+            };
+        }),
+    ];
+    const selectedTerm = selected
+        ? edition === "renjiao"
+            ? selected.semester === "上"
+                ? "上册"
+                : selected.semester === "下"
+                  ? "下册"
+                  : ""
+            : termLabelOf(selectedEntry?.term)
+        : "";
+    const selectedType = selected ? kgTypeLabel(selected.type) : "";
+
     return (
-        <div className="mx-auto max-w-[1400px] space-y-4 px-4 py-6">
-            {/* 【2026-12-05】页头收成一行：标题 + 数据版本在左，**主页按钮固定在最上方右侧**；
-                免责声明单独一行（手机上不再和标题抢宽度）。 */}
-            <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                    <h1 className="text-xl font-semibold">知识图谱</h1>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                        数据版本 {meta?.dataVersion || "未知"}
-                    </p>
+        <div className="mx-auto max-w-[1360px] space-y-5 px-4 py-6 sm:py-9">
+            <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div className="flex items-start gap-3">
+                    <Link
+                        href="/"
+                        title="回主页"
+                        aria-label="回主页"
+                        className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border/70 bg-card text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                        <House className="h-4 w-4" />
+                    </Link>
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                            <h1 className="text-[22px] font-semibold leading-tight tracking-tight sm:text-[26px]">知识图谱</h1>
+                            <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
+                                <span>{subjectLabel}</span>
+                                <span className="text-border">/</span>
+                                <span>{gradeLabel(grade)}</span>
+                                <span className="text-border">/</span>
+                                <span>{visibleTopics.length} 个知识点</span>
+                                <span className="text-border">/</span>
+                                <span>{chapterKeys.length} 章</span>
+                            </p>
+                        </div>
+                    </div>
                 </div>
-                <Link
-                    href="/"
-                    title="回主页"
-                    aria-label="回主页"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                >
-                    <House className="h-4 w-4" />
-                </Link>
-            </div>
-            <p className="text-xs leading-relaxed text-muted-foreground lg:max-w-[560px]">
-                上游数据为 AI 初稿、未经一线教师审核；先修关系与掌握标准只作线索，不作权威结论。
-            </p>
-
-            {/* 学科 + 年级：两行标签改成两个下拉，省约 60px 高度 */}
-            <div className="space-y-1.5 rounded-xl border bg-card px-3 py-2">
-                <KgFilters
-                    subject={subject}
-                    grade={grade}
-                    edition={edition}
-                    editions={editionOptions}
-                    availableGrades={availableGrades}
-                />
-                <div className="text-xs text-muted-foreground">
-                    {gradeLabel(grade)} · {visibleTopics.length} 个知识点 · {chapterKeys.length} 章
-                    {edition !== "renjiao" && unmappedCount > 0 && ` · 另有 ${unmappedCount} 个人教版同年级知识点未落到本版本`}
+                <div className="w-full lg:w-auto">
+                    <KgFilters
+                        subject={subject}
+                        grade={grade}
+                        edition={edition}
+                        editions={editionOptions}
+                        availableGrades={availableGrades}
+                    />
                 </div>
-            </div>
+            </header>
 
-            {/* 手机专用：章节下拉（一次展开看全部，不用横滑） */}
+            {edition !== "renjiao" && unmappedCount > 0 && (
+                <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">
+                    另有 {unmappedCount} 个人教版同年级知识点未落到本版本（可能在其他年级册次）。
+                </p>
+            )}
+
             <div className="lg:hidden">
                 <ChapterSelect value={currentChapter} options={chapterOptions} baseQuery={baseQuery} />
             </div>
 
             {visibleTopics.length === 0 ? (
-                <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+                <div className="rounded-2xl border border-dashed border-border bg-card/60 px-6 py-12 text-center text-sm leading-relaxed text-muted-foreground">
                     {edition === "renjiao"
-                        ? "这个学科/年级暂时没有图谱数据。"
-                        : `这个版本的「${gradeLabel(grade)}」还没有录入映射（当前图谱有 ${topics.length} 个节点）。`}
+                        ? "这个学科 / 年级暂时没有图谱数据。"
+                        : `这个版本的「${gradeLabel(grade)}」还没有录入映射（当前图谱有 ${topics.length} 个知识点）。`}
                 </div>
             ) : (
-                <div className="grid gap-3 lg:grid-cols-[260px_minmax(0,1fr)_320px] lg:gap-4">
-                    {/* 章节 */}
-                    {/* 桌面：左栏竖排章节列表（手机改下拉，见下方 ChapterSelect） */}
-                    <div className="hidden rounded-xl border bg-card p-2 lg:block lg:max-h-[70vh] lg:overflow-auto">
-                        <div className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0">
+                <div className="grid gap-4 lg:grid-cols-[212px_minmax(0,1fr)_312px] lg:items-start lg:gap-5">
+                    {/* 左栏：章节目录按「册」分组，条目只写单元名；选中 = 品牌橙左竖条 + 淡橙底 */}
+                    <nav
+                        aria-label="章节目录"
+                        className="hidden lg:sticky lg:top-4 lg:block lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pr-1"
+                    >
                         <Link
-                            href={link({ chapter: "__all__" })}
-                            className={`block shrink-0 rounded-lg px-2.5 py-2 text-[13px] leading-snug transition-colors lg:text-sm ${
-                                currentChapter === "__all__" ? "bg-accent font-medium" : "hover:bg-accent/60"
+                            href={link({ chapter: ALL })}
+                            className={`relative flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-[13px] leading-snug transition-colors ${
+                                currentChapter === ALL
+                                    ? "bg-brand-soft font-semibold text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand"
+                                    : "text-muted-foreground hover:bg-card hover:text-foreground"
                             }`}
                         >
-                            <span className="whitespace-nowrap">全部知识点</span>
-                            <span className="mt-0.5 block whitespace-nowrap text-[11px] text-muted-foreground lg:text-xs">{visibleTopics.length} 个 · 全年级</span>
+                            <span className="truncate">全部知识点</span>
+                            <span className="shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground">
+                                {visibleTopics.length}
+                            </span>
                         </Link>
-                        {displayChapterKeys.map((c) => {
-                            const list = chapters.get(c)!;
-                            const active = c === currentChapter;
-                            return (
-                                <Link
-                                    key={c}
-                                    href={link({ chapter: c })}
-                                    className={`block shrink-0 rounded-lg px-2.5 py-2 text-[13px] leading-snug transition-colors lg:text-sm ${
-                                        active ? "bg-accent font-medium" : "hover:bg-accent/60"
-                                    }`}
-                                >
-                                    <span className="line-clamp-2 whitespace-nowrap lg:whitespace-normal">{c}</span>
-                                    <span className="mt-0.5 block whitespace-nowrap text-[11px] text-muted-foreground lg:text-xs">{list.length} 个知识点</span>
-                                </Link>
-                            );
-                        })}
-                        </div>
-                    </div>
+                        {chapterSections.map((sec, si) => (
+                            <div key={sec.title || `sec-${si}`} className={si === 0 ? "mt-2" : "mt-4"}>
+                                {sec.title && (
+                                    <div className="px-3 pb-1 text-[11px] font-medium tracking-wider text-muted-foreground">
+                                        {sec.title}
+                                    </div>
+                                )}
+                                <div className="space-y-0.5">
+                                    {sec.keys.map((c) => {
+                                        const active = c === currentChapter;
+                                        const d = chapterDisplay.get(c);
+                                        return (
+                                            <Link
+                                                key={c}
+                                                href={link({ chapter: c })}
+                                                className={`relative flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-[13px] leading-snug transition-colors ${
+                                                    active
+                                                        ? "bg-brand-soft font-semibold text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand"
+                                                        : "text-muted-foreground hover:bg-card hover:text-foreground"
+                                                }`}
+                                            >
+                                                <span className="line-clamp-2">{d?.label || c}</span>
+                                                <span className="shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground">
+                                                    {chapters.get(c)?.length || 0}
+                                                </span>
+                                            </Link>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        ))}
+                    </nav>
 
-                    {/* 图 */}
-                    <div className="overflow-auto rounded-xl border bg-card p-2.5 lg:p-3">
-                        <div className="mb-2 flex items-center justify-between gap-2 text-sm font-medium">
-                            <span className="min-w-0 truncate">{currentChapter === "__all__" ? `${gradeLabel(grade)} · 全部知识点` : currentChapter}</span>
-                            <span className="shrink-0 text-[11px] font-normal text-muted-foreground">{nodes.length} 个知识点</span>
+                    {/* 中间：图谱（桌面）/ 纵向清单（手机） */}
+                    <section className="min-w-0 rounded-2xl border border-border/70 bg-card p-4 sm:p-5">
+                        <div className="mb-4 flex items-end justify-between gap-3">
+                            <div className="min-w-0">
+                                {currentDisplay.section && (
+                                    <div className="mb-0.5 text-[11px] font-medium tracking-wider text-muted-foreground">
+                                        {currentDisplay.section}
+                                    </div>
+                                )}
+                                <h2 className="truncate text-[17px] font-semibold leading-snug tracking-tight sm:text-lg">
+                                    {currentDisplay.label}
+                                </h2>
+                            </div>
+                            <span className="shrink-0 rounded-full bg-secondary px-2.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
+                                {nodes.length} 个知识点
+                            </span>
                         </div>
 
-                        {/* 手机：纵向清单。层级用左缩进 + L 标号表示，先修写在每个点下面 */}
-                        <ol className="space-y-1.5 lg:hidden">
+                        {/* 手机：纵向清单（去掉逐行小卡片边框；选中用品牌橙） */}
+                        <ol className="space-y-0.5 lg:hidden">
                             {mobileNodes.map((n) => {
                                 const d = depth.get(n.id) || 0;
                                 const pre = hardPreOf.get(n.id) || [];
                                 const active = selected?.id === n.id;
                                 return (
-                                    <li key={n.id} style={{ marginLeft: Math.min(d, 3) * 12 }}>
+                                    <li key={n.id} style={{ marginLeft: Math.min(d, 3) * 14 }}>
                                         <Link
                                             href={`${link({ topic: n.id })}#kg-detail`}
-                                            className={`block rounded-lg border px-3 py-2 transition-colors ${
-                                                active ? "border-primary/40 bg-accent" : "bg-card hover:bg-accent/40"
+                                            className={`flex items-start justify-between gap-3 rounded-xl px-3 py-2.5 transition-colors ${
+                                                active ? "bg-brand-soft ring-1 ring-brand/25" : "hover:bg-accent/50"
                                             }`}
                                         >
-                                            <div className="flex items-baseline gap-2">
-                                                <span className="shrink-0 text-[10px] tabular-nums text-subtle-foreground">L{d}</span>
-                                                <span className="min-w-0 flex-1 truncate text-sm font-medium">{n.name}</span>
-                                                <span className="shrink-0 text-[11px] text-muted-foreground">{qCount.get(n.id) || 0} 题</span>
-                                            </div>
-                                            {pre.length > 0 && (
-                                                <div className="mt-0.5 truncate pl-5 text-[11px] text-muted-foreground">
-                                                    先修：{pre.join("、")}
+                                            <div className="min-w-0">
+                                                <div
+                                                    className={`text-[15px] leading-6 ${
+                                                        active
+                                                            ? "font-semibold text-foreground"
+                                                            : "font-medium text-foreground/90"
+                                                    }`}
+                                                >
+                                                    {n.name}
                                                 </div>
-                                            )}
+                                                {pre.length > 0 && (
+                                                    <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                                                        先修 · {pre.join("、")}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <span className="shrink-0 pt-1 text-xs tabular-nums text-muted-foreground">
+                                                {qCount.get(n.id) || 0} 题
+                                            </span>
                                         </Link>
                                     </li>
                                 );
                             })}
                         </ol>
-
-                        <div className="hidden lg:block">
-                        <KgGraph
-                            width={svgW}
-                            height={svgH}
-                            nodeW={NODE_W}
-                            nodes={graphNodes}
-                            edges={graphEdges}
-                            query={graphQuery}
-                        />
-                        </div>
-                        <p className="mt-2 text-xs text-muted-foreground">
-                            <span className="lg:hidden">L0 为起点，往右缩进表示依赖它；点任意一行看详情。</span>
-                            <span className="hidden lg:inline">实线 = 硬先修（不会就学不下去）· 虚线 = 软先修（会了更顺）· 从左到右按先修顺序排列</span>
-                            {currentChapter === "__all__"
-                                ? " · 全部视图只画硬先修，软先修请看单章"
-                                : " · 本视图只画章节内的关系，跨章先修请在「全部知识点」里看"}
+                        <p className="mt-2 text-xs leading-relaxed text-muted-foreground lg:hidden">
+                            缩进表示先修层级；点一行看详情。
+                            {currentChapter === ALL ? "全部视图只画硬先修。" : "只显示本章内的关系。"}
                         </p>
-                    </div>
 
-                    {/* 详情 */}
-                    <div id="kg-detail" className="scroll-mt-3 space-y-3 rounded-xl border bg-card p-3 lg:max-h-[70vh] lg:overflow-auto">
+                        {/* 桌面：关系图（高度随节点，不再留半屏空白） */}
+                        <div className="hidden lg:block">
+                            <div className="overflow-x-auto">
+                                <KgGraph
+                                    width={svgW}
+                                    height={svgH}
+                                    nodeW={NODE_W}
+                                    nodes={graphNodes}
+                                    edges={graphEdges}
+                                    query={graphQuery}
+                                />
+                            </div>
+                            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-muted-foreground">
+                                <span className="inline-flex items-center gap-1.5">
+                                    <svg width="22" height="6" aria-hidden="true">
+                                        <line x1="0" y1="3" x2="22" y2="3" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.55" />
+                                    </svg>
+                                    硬先修（必须会）
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                    <svg width="22" height="6" aria-hidden="true">
+                                        <line
+                                            x1="0"
+                                            y1="3"
+                                            x2="22"
+                                            y2="3"
+                                            stroke="currentColor"
+                                            strokeWidth="1.5"
+                                            strokeOpacity="0.45"
+                                            strokeDasharray="4 4"
+                                        />
+                                    </svg>
+                                    软先修（会了更顺）
+                                </span>
+                                <span>左 → 右：先修在前</span>
+                                <span className="ml-auto text-subtle-foreground">
+                                    {currentChapter === ALL ? "全部视图只画硬先修" : "只显示本章内的关系"}
+                                </span>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* 右栏：当前知识点（标题 → 主操作 → 说明 → 次要信息） */}
+                    <aside
+                        id="kg-detail"
+                        className="scroll-mt-4 rounded-2xl border border-border/70 bg-card p-4 sm:p-5 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"
+                    >
                         {!selected ? (
                             <p className="text-sm text-muted-foreground">点中间任意一个知识点看详情。</p>
                         ) : (
                             <>
                                 <div>
-                                    <div className="text-base font-semibold">{selected.name}</div>
-                                    <div className="mt-1 text-xs text-muted-foreground">
-                                        {gradeLabel(grade)} ·{" "}
-                                        {edition === "renjiao"
-                                            ? selected.semester || "—"
-                                            : termLabelOf(selectedEntry?.term) || "—"}{" "}
-                                        · {selected.type || "—"} · {qCount.get(selected.id) || 0} 道诊断题
-                                    </div>
-                                    <div className="mt-2 flex flex-wrap gap-2">
-                                        <Link
-                                            href={`/kg/practice?topic=${selected.id}`}
-                                            className="inline-flex items-center rounded-lg border px-3 py-1.5 text-xs hover:bg-accent"
-                                        >
-                                            练一练（{Math.min(4, qCount.get(selected.id) || 0)} 题）
-                                        </Link>
-                                        <Link
-                                            href={`/kg/diagnose?target=${selected.id}`}
-                                            className="inline-flex items-center rounded-lg bg-brand px-3 py-1.5 text-xs text-brand-foreground"
-                                        >
-                                            诊断（查根因）
-                                        </Link>
+                                    <h2 className="text-xl font-semibold leading-snug tracking-tight">{selected.name}</h2>
+                                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                        <span className="rounded-full bg-secondary px-2 py-0.5">{gradeLabel(grade)}</span>
+                                        {selectedTerm && (
+                                            <span className="rounded-full bg-secondary px-2 py-0.5">{selectedTerm}</span>
+                                        )}
+                                        {selectedType && (
+                                            <span className="rounded-full bg-secondary px-2 py-0.5">{selectedType}</span>
+                                        )}
+                                        <span className="px-1 tabular-nums">{qCount.get(selected.id) || 0} 道题</span>
                                     </div>
                                 </div>
+
+                                <div className="mt-4 grid grid-cols-2 gap-2">
+                                    <Link
+                                        href={`/kg/diagnose?target=${selected.id}`}
+                                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-sm font-semibold text-brand-foreground transition-opacity hover:opacity-90"
+                                    >
+                                        诊断
+                                        <span className="text-[11px] font-normal opacity-80">查根因</span>
+                                    </Link>
+                                    <Link
+                                        href={`/kg/practice?topic=${selected.id}`}
+                                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-background/50 px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+                                    >
+                                        练一练
+                                        <span className="text-[11px] font-normal tabular-nums text-muted-foreground">
+                                            {Math.min(4, qCount.get(selected.id) || 0)} 题
+                                        </span>
+                                    </Link>
+                                </div>
+
                                 {selected.description && (
-                                    <p className="text-sm leading-relaxed">{selected.description}</p>
+                                    <p className="mt-4 text-sm leading-6 text-foreground/85">{selected.description}</p>
                                 )}
+
                                 {(() => {
                                     const criteria = parseJson<string[]>(selected.masteryCriteria) || [];
                                     return criteria.length ? (
-                                        <div>
-                                            <div className="mb-1 text-xs font-medium text-muted-foreground">掌握标准</div>
-                                            <ul className="list-disc space-y-0.5 pl-5 text-sm">
+                                        <section className="mt-4 border-t border-border/60 pt-4">
+                                            <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground">
+                                                掌握标准
+                                            </h3>
+                                            <ul className="space-y-1.5">
                                                 {criteria.map((c) => (
-                                                    <li key={c}>{c}</li>
+                                                    <li
+                                                        key={c}
+                                                        className="flex gap-2 text-[13px] leading-relaxed text-foreground/90"
+                                                    >
+                                                        <Check
+                                                            className="mt-[3px] h-3.5 w-3.5 shrink-0 text-brand"
+                                                            strokeWidth={2.5}
+                                                        />
+                                                        <span>{c}</span>
+                                                    </li>
                                                 ))}
                                             </ul>
-                                        </div>
+                                        </section>
                                     ) : null;
                                 })()}
+
                                 {selectedPrereqs.length > 0 && (
-                                    <div>
-                                        <div className="mb-1 text-xs font-medium text-muted-foreground">先修（为什么）</div>
-                                        <ul className="space-y-1 text-sm">
+                                    <section className="mt-4 border-t border-border/60 pt-4">
+                                        <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground">
+                                            先修 · 要先会
+                                        </h3>
+                                        <ul className="space-y-2.5">
                                             {selectedPrereqs.map((p) => (
-                                                <li key={p.prerequisiteId}>
-                                                    <Link className="underline decoration-dotted" href={link({ topic: p.prerequisiteId })}>
-                                                        {p.name}
-                                                    </Link>
-                                                    <span className="ml-1 text-xs text-muted-foreground">
-                                                        （{p.strength === "hard" ? "硬" : "软"}）
-                                                    </span>
-                                                    {p.reason && <div className="text-xs text-muted-foreground">{p.reason}</div>}
+                                                <li key={p.prerequisiteId} className="text-sm leading-snug">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <Link
+                                                            href={link({ topic: p.prerequisiteId })}
+                                                            className="font-medium text-foreground underline decoration-border underline-offset-[3px] transition-colors hover:decoration-brand"
+                                                        >
+                                                            {p.name}
+                                                        </Link>
+                                                        <span className="text-[10px] text-muted-foreground">
+                                                            {p.strength === "hard" ? "硬先修" : "软先修"}
+                                                        </span>
+                                                    </div>
+                                                    {p.reason && (
+                                                        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                                                            {p.reason}
+                                                        </p>
+                                                    )}
                                                 </li>
                                             ))}
                                         </ul>
-                                    </div>
+                                    </section>
                                 )}
+
                                 {selectedDependents.length > 0 && (
-                                    <div>
-                                        <div className="mb-1 text-xs font-medium text-muted-foreground">它支撑的后续</div>
-                                        <ul className="space-y-0.5 text-sm">
+                                    <section className="mt-4 border-t border-border/60 pt-4">
+                                        <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground">
+                                            它支撑的后续
+                                        </h3>
+                                        <div className="flex flex-wrap gap-1.5">
                                             {selectedDependents.map((p) => (
-                                                <li key={p.topicId}>
-                                                    <Link className="underline decoration-dotted" href={link({ topic: p.topicId })}>
-                                                        {p.name}
-                                                    </Link>
-                                                </li>
+                                                <Link
+                                                    key={p.topicId}
+                                                    href={link({ topic: p.topicId })}
+                                                    className="rounded-full bg-secondary px-2.5 py-1 text-[13px] text-foreground/85 transition-colors hover:bg-accent"
+                                                >
+                                                    {p.name}
+                                                </Link>
                                             ))}
-                                        </ul>
-                                    </div>
+                                        </div>
+                                    </section>
                                 )}
+
                                 {standards.length > 0 && (
-                                    <div>
-                                        <div className="mb-1 text-xs font-medium text-muted-foreground">对应课标</div>
-                                        <ul className="space-y-1 text-xs text-muted-foreground">
+                                    <details className="group mt-4 border-t border-border/60 pt-4">
+                                        <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold tracking-wide text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+                                            <span>课标依据</span>
+                                            <span className="flex items-center gap-1 text-[11px] font-normal">
+                                                {standards.length} 条
+                                                <span className="inline-block transition-transform group-open:rotate-90">
+                                                    ›
+                                                </span>
+                                            </span>
+                                        </summary>
+                                        <ul className="mt-2 space-y-2.5 text-xs leading-relaxed">
                                             {standards.map((s) => (
                                                 <li key={s.id}>
-                                                    <span className="font-mono">{s.id}</span>
-                                                    {s.text ? `：${s.text.slice(0, 80)}${s.text.length > 80 ? "…" : ""}` : ""}
+                                                    {s.text && <p className="text-foreground/80">{s.text}</p>}
+                                                    <p className="mt-0.5 font-mono text-[10px] text-subtle-foreground">
+                                                        {s.id}
+                                                    </p>
                                                 </li>
                                             ))}
                                         </ul>
-                                    </div>
+                                    </details>
                                 )}
                             </>
                         )}
-                    </div>
+                    </aside>
                 </div>
             )}
+
+            <footer className="border-t border-border/60 pt-4 text-[11px] leading-relaxed text-muted-foreground">
+                数据版本 <span className="font-mono">{meta?.dataVersion || "未知"}</span>
+                <span className="mx-1.5 text-border">|</span>
+                上游数据为 AI 初稿、未经一线教师审核；先修关系与掌握标准只作线索，不作权威结论。
+            </footer>
         </div>
     );
 }

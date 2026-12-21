@@ -9,6 +9,9 @@ import { useRouter } from "next/navigation";
  * 和手机"上下滑"的直觉是反的。改成一个原生 `<select>`：
  * 一次展开就能看到全部章节，点一下就跳，零横向操作。
  * 桌面端仍用左栏列表（那里横排有空间，扫读更快）。
+ *
+ * 【2026-12-22 视觉重做】去掉外层小灰字+边框里的第二个框，改为一行
+ * 「章节」标签 + 52px 高的圆角下拉，触控面积更大，也和全页轻量控件统一。
  */
 export function ChapterSelect({
     value,
@@ -29,13 +32,13 @@ export function ChapterSelect({
     };
 
     return (
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="shrink-0">章节</span>
+        <label className="flex items-center gap-2.5">
+            <span className="shrink-0 text-xs font-medium text-muted-foreground">章节</span>
             <select
                 aria-label="选择章节"
                 value={value}
                 onChange={(e) => go(e.target.value)}
-                className="min-w-0 flex-1 rounded-lg border bg-card px-2 py-2 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
+                className="h-11 min-w-0 flex-1 rounded-xl border border-border/80 bg-card px-3 text-sm font-medium text-foreground outline-none transition-colors focus:ring-2 focus:ring-brand/30"
             >
                 {options.map((o) => (
                     <option key={o.key} value={o.key}>

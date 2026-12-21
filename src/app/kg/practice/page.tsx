@@ -8,6 +8,9 @@ import { KgQuiz, type QuizQuestion } from "@/components/kg/quiz";
  *
  * 只做一件事：把这个知识点的 4 道题按 basic → challenge 排好，做完给解析。
  * 不做选题策略、不做回溯——那是自适应诊断（下一步），要单独写引擎与测试。
+ *
+ * 【2026-12-22 视觉重做】页头压成「模式标签 + 路径 / 知识点名 / 说明」三层；
+ * 版权与 AI 初稿提示收进底部折叠，不再和题目抢视线。
  */
 
 export const dynamic = "force-dynamic";
@@ -31,9 +34,9 @@ export default async function KgPracticePage({
 
     if (!topic) {
         return (
-            <div className="mx-auto max-w-2xl px-4 py-10">
+            <div className="mx-auto max-w-[620px] px-4 py-12">
                 <p className="text-sm text-muted-foreground">找不到这个知识点。</p>
-                <Link href="/kg" className="mt-3 inline-flex items-center gap-1 text-sm underline">
+                <Link href="/kg" className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium underline underline-offset-4">
                     <ArrowLeft className="h-4 w-4" /> 回知识图谱
                 </Link>
             </div>
@@ -81,30 +84,39 @@ export default async function KgPracticePage({
         });
 
     return (
-        <div className="mx-auto max-w-2xl space-y-5 px-4 py-8">
-            <div className="flex items-center gap-3">
+        <div className="mx-auto max-w-[620px] px-4 py-6 sm:py-10">
+            <header className="mb-5 flex items-start gap-3">
                 <Link
                     href="/kg"
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
-                    aria-label="回图谱"
+                    aria-label="回知识图谱"
+                    className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border/70 bg-card text-muted-foreground transition-colors hover:text-foreground"
                 >
                     <ArrowLeft className="h-4 w-4" />
                 </Link>
-                <div>
-                    <h1 className="text-lg font-semibold">{topic.name}</h1>
-                    <p className="text-xs text-muted-foreground">
-                        {topic.grade} 年级 · {topic.semester || "—"} · {topic.chapter || ""}
-                    </p>
+                <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-muted-foreground">
+                        <span className="rounded-full bg-brand px-2 py-0.5 text-brand-foreground">练一练</span>
+                        <span>{topic.chapter || `${topic.grade} 年级 · ${topic.semester || "—"}`}</span>
+                    </div>
+                    <h1 className="mt-1.5 text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
+                        {topic.name}
+                    </h1>
+                    {topic.description && (
+                        <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{topic.description}</p>
+                    )}
                 </div>
-            </div>
-
-            {topic.description && <p className="text-sm leading-relaxed text-muted-foreground">{topic.description}</p>}
+            </header>
 
             <KgQuiz topicName={topic.name} questions={questions} />
 
-            <p className="text-xs text-muted-foreground">
-                题目来自开源知识图谱项目（CC BY-NC 4.0），为 AI 生成初稿、未经教师审核；答案若有疑问以课本为准。
-            </p>
+            <details className="mt-8 text-[11px] leading-relaxed text-muted-foreground">
+                <summary className="cursor-pointer list-none text-muted-foreground/80 hover:text-foreground">
+                    题目来源与说明
+                </summary>
+                <p className="mt-2">
+                    题目来自开源知识图谱项目（CC BY-NC 4.0），为 AI 生成初稿、未经教师审核；答案若有疑问以课本为准。
+                </p>
+            </details>
         </div>
     );
 }
