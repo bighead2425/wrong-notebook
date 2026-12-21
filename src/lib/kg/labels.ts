@@ -17,6 +17,9 @@ export const KG_SUBJECTS: Array<{ id: string; label: string }> = [
     /* 【2026-12-05】上游新增高中「思想政治」，单独一个学科 */
     { id: "politics", label: "思想政治" },
     { id: "science", label: "科学" },
+    /* 【2026-12-21】上游新增第 12、13 学科（数据 2026.12.17 版）：编程闯关、人工智能素养 */
+    { id: "coding", label: "编程" },
+    { id: "ai_literacy", label: "人工智能素养" },
 ];
 
 export function gradeLabel(g: number): string {

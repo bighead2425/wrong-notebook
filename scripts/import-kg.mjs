@@ -183,17 +183,26 @@ async function main() {
   let entryCount = 0;
   const mapDir = join(DIR, "mappings");
   if (existsSync(mapDir)) {
-    for (const f of readdirSync(mapDir)) {
+    /**
+     * 【2026-12-21】上游把同一出版商的映射按学段拆成了多个文件
+     * （beishida-math / beishida-math-junior / beishida-math-senior，label 带「· 小学/初中/高中」，
+     * 不再有 `edition` 字段；上游现有 30 个映射文件）。
+     * 一个文件算一个版本的话：页面按去掉「· 学段」的 label 去重，只会留下其中一份，
+     * 初中/高中的映射永远选不到；下拉里还会出现一堆同名「北师大版数学」。
+     * ⇒ 按「学科 + 去掉学段后缀的 label」归并成一个版本、条目合并（像人教版一样跨年级）；
+     *   id 取文件名去掉 -junior/-senior；撞名时带无后缀基础文件的版本优先拿干净的 id。
+     *   仍带 `edition` 字段的老格式文件保持原 id。
+     */
+    const rawGroups = new Map();
+    for (const f of readdirSync(mapDir).sort()) {
       if (!f.endsWith(".json") || f.includes("example")) continue;
       const m = JSON.parse(readFileSync(join(mapDir, f), "utf8"));
 
       /**
-       * 【2026-12-05】映射文件有两种格式，都要认：
+       * 映射文件有两种格式，都要认：
        *   ① 旧：{ edition, label, status, source, entries: [ {topicId, grade, term:"上"|"下", unit, chapter} ] }
        *   ② 新（2026-11 起）：{ version, subject, stage, label, status, source, entries: { "<topicId>": {grade, term:1|2, unit, chapter} } }
-       * 原来只认 ①，遇到 ② 会整份跳过 —— 上游新增的沪教/沪科技/中图映射全被丢掉。
        */
-      const editionId = m.edition || f.replace(/\.json$/i, "");
       const rawEntries = Array.isArray(m.entries)
         ? m.entries
         : m.entries && typeof m.entries === "object"
@@ -201,57 +210,95 @@ async function main() {
           : null;
       if (!rawEntries) continue;
       const termOf = (t) => (t === 1 || t === "上" ? "上" : t === 2 || t === "下" ? "下" : String(t ?? ""));
-      // 从 entries 推断学科（文件名含 english 即英语，否则默认沿用 label 里的学科）
-      /**
-       * 【2026-12-05】学科从文件名推断。
-       * 上游 2026-12 起新增了化学、地理、生物等映射；原来只认 english/physics，
-       * 其余一律当数学 ⇒ 化学/地理映射会被整批写进数学，难查且污染数据。
-       */
-      const subject = /english|yilin/i.test(f)
-        ? "english"
-        : /physics|hukeji/i.test(f)
-          ? "physics"
-          : /chemistry/i.test(f)
-            ? "chemistry"
-            : /geography|zhongtu/i.test(f)
-              ? "geography"
-              : /biology/i.test(f)
-                ? "biology"
-                : /chinese/i.test(f)
-                  ? "chinese"
-                  : /history/i.test(f)
-                    ? "history"
-                    : /morality|politics/i.test(f)
-                      ? "morality"
-                      : "math";
-      const subjectFromFile = typeof m.subject === "string" && m.subject ? m.subject : null;
-      await prisma.kgEdition.upsert({
-        where: { id: editionId },
-        create: {
-          id: editionId,
-          label: m.label || editionId,
-          subject: subjectFromFile || subject,
-          status: m.status || "draft",
-          source: m.source?.slice(0, 500) ?? null,
-        },
-        update: {
-          label: m.label || editionId,
-          subject: subjectFromFile || subject,
-          status: m.status || "draft",
-          source: m.source?.slice(0, 500) ?? null,
-        },
-      });
-      editionCount++;
-      const rows = rawEntries
-        .filter((e) => ids.has(e.topicId))
-        .map((e) => ({
-          editionId,
+
+      // 学科：文件里声明了就用它（新格式都带 subject）；否则按文件名推断
+      const subject =
+        typeof m.subject === "string" && m.subject
+          ? m.subject
+          : /english|yilin/i.test(f)
+            ? "english"
+            : /physics|hukeji/i.test(f)
+              ? "physics"
+              : /chemistry/i.test(f)
+                ? "chemistry"
+                : /geography|zhongtu/i.test(f)
+                  ? "geography"
+                  : /biology/i.test(f)
+                    ? "biology"
+                    : /chinese/i.test(f)
+                      ? "chinese"
+                      : /history/i.test(f)
+                        ? "history"
+                        : /morality|politics/i.test(f)
+                          ? "morality"
+                          : "math";
+
+      const fileBase = f.replace(/\.json$/i, "");
+      const fullLabel = String(m.label || fileBase);
+      const baseLabel = fullLabel.replace(/\s*·.*$/, "").trim() || fullLabel;
+      const key = m.edition ? `edition:${m.edition}` : `label:${subject}:${baseLabel}`;
+
+      let g = rawGroups.get(key);
+      if (!g) {
+        g = {
+          edition: m.edition || null,
+          label: m.edition ? fullLabel : baseLabel,
+          subject,
+          sources: [],
+          statuses: [],
+          files: [],
+          entries: [],
+        };
+        rawGroups.set(key, g);
+      }
+      if (typeof m.source === "string" && m.source) g.sources.push(m.source);
+      g.statuses.push(m.status || "draft");
+      const stem = fileBase.replace(/-(junior|senior)$/i, "");
+      g.files.push({ fileBase, stem, suffixed: stem !== fileBase });
+      for (const e of rawEntries) {
+        if (!ids.has(e.topicId)) continue;
+        g.entries.push({
+          editionId: "",
           topicId: e.topicId,
           grade: Number(e.grade ?? 1),
           term: termOf(e.term),
           unit: e.unit ?? null,
           chapter: e.chapter ?? null,
-        }));
+        });
+      }
+    }
+
+    const ordered = [...rawGroups.values()].sort((a, b) => {
+      const rank = (x) => (x.edition || x.files.some((y) => !y.suffixed) ? 0 : 1);
+      return rank(a) - rank(b);
+    });
+    const usedIds = new Set();
+    for (const g of ordered) {
+      let id;
+      if (g.edition) id = g.edition;
+      else {
+        const baseFile = g.files.find((x) => !x.suffixed);
+        const candidate = (baseFile || g.files[0]).stem;
+        if (!usedIds.has(candidate)) id = candidate;
+        else {
+          const alt = (baseFile || g.files[0]).fileBase;
+          id = usedIds.has(alt) ? `${alt}-alt` : alt;
+        }
+      }
+      while (usedIds.has(id)) id = `${id}-2`;
+      usedIds.add(id);
+
+      const status = g.statuses.every((x) => x === "official")
+        ? "official"
+        : g.statuses.find((x) => x && x !== "draft") || "draft";
+      const source = [...new Set(g.sources)].join("；").slice(0, 500) || null;
+      await prisma.kgEdition.upsert({
+        where: { id },
+        create: { id, label: g.label, subject: g.subject, status, source },
+        update: { label: g.label, subject: g.subject, status, source },
+      });
+      editionCount++;
+      const rows = g.entries.map((e) => ({ ...e, editionId: id }));
       for (const part of chunk(rows, 500)) {
         await prisma.kgEditionEntry.createMany({ data: part }).catch(async () => {
           // 唯一约束冲突：逐条 upsert，保证重复导入不炸
@@ -272,7 +319,7 @@ async function main() {
         });
       }
       entryCount += rows.length;
-      console.log(`[kg] 版本 ${m.edition}（${m.status || "draft"}）：${rows.length} 条`);
+      console.log(`[kg] 版本 ${id}（${status}）：${rows.length} 条`);
     }
   }
 

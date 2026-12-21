@@ -14,16 +14,31 @@ export function KgFilters({
     grade,
     edition,
     editions,
+    availableGrades,
 }: {
     subject: string;
     grade: number;
     edition: string;
     editions: Array<{ id: string; label: string }>;
+    /** 【2026-12-21】各学科实际有知识点的年级；换学科时自动落到离当前年级最近的可用年级 */
+    availableGrades: Record<string, number[]>;
 }) {
     const router = useRouter();
     const go = (nextSubject: string, nextGrade: number, nextEdition: string) => {
         /* 换学科/年级/版本都回到该组合的默认视图（清掉 chapter/topic） */
         router.push(`/kg?subject=${nextSubject}&grade=${nextGrade}&edition=${nextEdition}`);
+    };
+    const switchSubject = (nextSubject: string) => {
+        const grades = availableGrades[nextSubject] || [];
+        const nextGrade =
+            grades.length === 0 || grades.includes(grade)
+                ? grade
+                : grades.reduce(
+                      (best, g) => (Math.abs(g - grade) < Math.abs(best - grade) ? g : best),
+                      grades[0],
+                  );
+        /* 换学科时版本回到人教版（别学科选了别的版本，新学科没有那份映射） */
+        go(nextSubject, nextGrade, "renjiao");
     };
 
     return (
@@ -32,7 +47,7 @@ export function KgFilters({
             <select
                 aria-label="选择学科"
                 value={subject}
-                onChange={(e) => go(e.target.value, grade, edition)}
+                onChange={(e) => switchSubject(e.target.value)}
                 className="w-full min-w-0 rounded-lg border bg-card px-2 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring sm:w-auto"
             >
                 {KG_SUBJECTS.map((s) => (

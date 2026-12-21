@@ -50,7 +50,32 @@ export default async function KgPage({
 }) {
     const sp = await searchParams;
     const subject = KG_SUBJECTS.some((s) => s.id === sp.subject) ? sp.subject! : "math";
-    const grade = Math.min(12, Math.max(1, Number(sp.grade) || 5));
+
+    /**
+     * 【2026-12-21】各学科实际有知识点的年级。
+     * 新导入的编程只在 2~5 年级、人工智能素养只在 1 / 7 / 10 年级（学段起点）；
+     * 旧规则固定落到 5 年级 —— 选「人工智能素养」会直接是空页，像坏了。
+     * · 没显式给 grade：取离 5 年级最近的可用年级；
+     * · 下拉框换学科：同样挑一个该学科有的年级（见 quick-filters 的 availableGrades）。
+     */
+    const gradeCounts = await prisma.kgTopic.groupBy({
+        by: ["subject", "grade"],
+        _count: { _all: true },
+    });
+    const availableGrades: Record<string, number[]> = {};
+    for (const g of gradeCounts) {
+        (availableGrades[g.subject] ||= []).push(g.grade);
+    }
+    const subjectGrades = availableGrades[subject] || [];
+    const closestGrade = (target: number) =>
+        subjectGrades.length
+            ? subjectGrades.reduce(
+                  (best, g) => (Math.abs(g - target) < Math.abs(best - target) ? g : best),
+                  subjectGrades[0],
+              )
+            : target;
+    const wantedGrade = Number(sp.grade);
+    const grade = Math.min(12, Math.max(1, wantedGrade > 0 ? wantedGrade : closestGrade(5)));
 
     /* 【2026-12-05】版本号读库里真实值，不再写死（数据会随导入更新） */
     const meta = await prisma.kgMeta.findUnique({ where: { id: "kg" }, select: { dataVersion: true } });
@@ -310,7 +335,13 @@ export default async function KgPage({
 
             {/* 学科 + 年级：两行标签改成两个下拉，省约 60px 高度 */}
             <div className="space-y-1.5 rounded-xl border bg-card px-3 py-2">
-                <KgFilters subject={subject} grade={grade} edition={edition} editions={editionOptions} />
+                <KgFilters
+                    subject={subject}
+                    grade={grade}
+                    edition={edition}
+                    editions={editionOptions}
+                    availableGrades={availableGrades}
+                />
                 <div className="text-xs text-muted-foreground">
                     {gradeLabel(grade)} · {visibleTopics.length} 个知识点 · {chapterKeys.length} 章
                     {edition !== "renjiao" && unmappedCount > 0 && ` · 另有 ${unmappedCount} 个未映射到本版本`}
