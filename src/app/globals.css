@@ -22,8 +22,14 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-subtle-foreground: var(--subtle-foreground);
-  --font-sans: var(--font-geist-sans);
+  /* 【2026-12-27 视觉 2.0】中文优先的黑体栈；不依赖在线字体，手机/Pad/电子书/Windows 都有可用回退 */
+  --font-sans: var(--font-geist-sans), "MiSans", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  /* 纸感衬线：只给大标题/品牌字用（系统没有宋体时回退到系统默认衬线） */
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
   --font-mono: var(--font-geist-mono);
+  --color-sage: var(--sage);
+  --color-sage-foreground: var(--sage-foreground);
+  --color-sage-soft: var(--sage-soft);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -65,48 +71,80 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  /* 【2026-11-16】底色从纯白改成暖象牙：原来 background 和 card 都是 1 0 0，
-     页面和卡片一个色，只能靠边框区分 —— 这就是"看着平"的根源。
-     暖调取自纸的颜色，和"错题本"本身的气质一致。 */
-  --background: oklch(0.975 0.007 85);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  /* 品牌橙：白字对比度 ≈5.2:1，够按钮用 */
-  --brand: oklch(0.58 0.17 45);
-  --brand-foreground: oklch(0.99 0 0);
-  --brand-soft: oklch(0.955 0.035 55);
-  --secondary: oklch(0.945 0.006 85);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.945 0.006 85);
-  /* 次要文字加深一档：原值在暖底上偏浅，长列表看着吃力 */
-  --muted-foreground: oklch(0.52 0 0);
-  --accent: oklch(0.945 0.006 85);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.926 0.005 85);
-  --input: oklch(0.926 0.005 85);
-  --ring: oklch(0.708 0 0);
+  --radius: 0.75rem;
+  /* 【2026-12-27 视觉 2.0】「温润纸感」：
+     · 纸底更暖一点、卡片是暖白而不是刺眼纯白；
+     · 正文从纯中性黑改成暖墨色（长看不硬）；
+     · 品牌橙降饱和成赭橙，另加一个沉静的墨绿作辅助色（链接/安静选中/工具图标）；
+     · 边界与次要文字统一带一点暖色相，避免"冷灰贴在暖底上"的脏感。 */
+  /* 老浏览器（旧 WebView / 部分电子书）不认 oklch 时，先声明的 hex 兜底生效 */
+  --background: #F7F2E8;
+  --foreground: #2E2925;
+  --card: #FFFDF8;
+  --card-foreground: #2E2925;
+  --popover: #FFFDF8;
+  --popover-foreground: #2E2925;
+  --primary: #3A332D;
+  --primary-foreground: #FBF7EE;
+  --brand: #C05A3C;
+  --brand-foreground: #FFFBF5;
+  --brand-soft: #F9E8DF;
+  --sage: #3F6B60;
+  --sage-foreground: #FAFCF9;
+  --sage-soft: #ECF3EF;
+  --secondary: #F1EBE1;
+  --secondary-foreground: #3D3630;
+  --muted: #F1EBE1;
+  --muted-foreground: #786E62;
+  --accent: #F1EBE1;
+  --accent-foreground: #3D3630;
+  --destructive: #B34A3D;
+  --border: #E5DCD0;
+  --input: #E5DCD0;
+  --ring: #AA9E8F;
+  --subtle-foreground: #9F978B;
+  --background: oklch(0.972 0.012 84);
+  --foreground: oklch(0.235 0.018 65);
+  --card: oklch(0.995 0.004 85);
+  --card-foreground: oklch(0.235 0.018 65);
+  --popover: oklch(0.995 0.004 85);
+  --popover-foreground: oklch(0.235 0.018 65);
+  --primary: oklch(0.27 0.02 62);
+  --primary-foreground: oklch(0.985 0.008 85);
+  /* 品牌赭橙：白字对比度仍 ≥ 5:1；比旧橙更沉、更像朱砂/陶土 */
+  --brand: oklch(0.585 0.148 42);
+  --brand-foreground: oklch(0.99 0.006 85);
+  --brand-soft: oklch(0.958 0.032 48);
+  /* 墨绿辅色：只做安静强调（工具图标、次要链接、选中底），不抢赭橙主按钮 */
+  --sage: oklch(0.46 0.06 165);
+  --sage-foreground: oklch(0.99 0.006 85);
+  --sage-soft: oklch(0.955 0.02 165);
+  --secondary: oklch(0.945 0.012 84);
+  --secondary-foreground: oklch(0.29 0.02 65);
+  --muted: oklch(0.942 0.012 84);
+  /* 次要文字：在暖底上保持足够可读（比旧值略深） */
+  --muted-foreground: oklch(0.50 0.018 70);
+  --accent: oklch(0.945 0.012 84);
+  --accent-foreground: oklch(0.29 0.02 65);
+  --destructive: oklch(0.56 0.19 27);
+  --border: oklch(0.905 0.013 80);
+  --input: oklch(0.905 0.013 80);
+  --ring: oklch(0.72 0.02 65);
   /* 第三级文字：比 muted-foreground 更弱，只用于时间戳/编号这类"扫一眼就够"的信息 */
-  --subtle-foreground: oklch(0.68 0 0);
+  --subtle-foreground: oklch(0.655 0.014 75);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.983 0.006 85);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.945 0.006 85);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.926 0.005 85);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.98 0.008 84);
+  --sidebar-foreground: oklch(0.235 0.018 65);
+  --sidebar-primary: oklch(0.27 0.02 62);
+  --sidebar-primary-foreground: oklch(0.985 0.008 85);
+  --sidebar-accent: oklch(0.945 0.012 84);
+  --sidebar-accent-foreground: oklch(0.29 0.02 65);
+  --sidebar-border: oklch(0.905 0.013 80);
+  --sidebar-ring: oklch(0.72 0.02 65);
 }
 
 /**
@@ -119,15 +157,15 @@
  * 切换靠 `<html data-paper="...">`，由客户端的 PaperThemeApplier 设置。
  */
 [data-paper="ivory"] {
-  --background: oklch(0.975 0.007 85);
-  --muted: oklch(0.945 0.006 85);
-  --secondary: oklch(0.945 0.006 85);
-  --accent: oklch(0.945 0.006 85);
-  --border: oklch(0.926 0.005 85);
-  --input: oklch(0.926 0.005 85);
-  --sidebar: oklch(0.983 0.006 85);
-  --sidebar-accent: oklch(0.945 0.006 85);
-  --sidebar-border: oklch(0.926 0.005 85);
+  --background: oklch(0.972 0.012 84);
+  --muted: oklch(0.942 0.012 84);
+  --secondary: oklch(0.945 0.012 84);
+  --accent: oklch(0.945 0.012 84);
+  --border: oklch(0.905 0.013 80);
+  --input: oklch(0.905 0.013 80);
+  --sidebar: oklch(0.98 0.008 84);
+  --sidebar-accent: oklch(0.945 0.012 84);
+  --sidebar-border: oklch(0.905 0.013 80);
 }
 
 [data-paper="white"] {
@@ -155,15 +193,15 @@
 }
 
 [data-paper="cream"] {
-  --background: oklch(0.966 0.018 92);
-  --muted: oklch(0.936 0.02 92);
-  --secondary: oklch(0.936 0.02 92);
-  --accent: oklch(0.936 0.02 92);
-  --border: oklch(0.916 0.016 92);
-  --input: oklch(0.916 0.016 92);
-  --sidebar: oklch(0.976 0.016 92);
-  --sidebar-accent: oklch(0.936 0.02 92);
-  --sidebar-border: oklch(0.916 0.016 92);
+  --background: oklch(0.96 0.022 88);
+  --muted: oklch(0.928 0.024 88);
+  --secondary: oklch(0.93 0.022 88);
+  --accent: oklch(0.93 0.022 88);
+  --border: oklch(0.9 0.022 86);
+  --input: oklch(0.9 0.022 86);
+  --sidebar: oklch(0.97 0.018 88);
+  --sidebar-accent: oklch(0.93 0.022 88);
+  --sidebar-border: oklch(0.9 0.022 86);
 }
 
 /**
@@ -183,50 +221,105 @@
  *    靠书写顺序决胜负。排在后面 ⇒ 深色模式下四种浅色预设自动失效，不用写任何 JS 判断。
  */
 .dark {
-  --background: oklch(0.195 0.005 85);
-  --foreground: oklch(0.935 0.006 85);
-  --card: oklch(0.238 0.006 85);
-  --card-foreground: oklch(0.935 0.006 85);
-  --popover: oklch(0.238 0.006 85);
-  --popover-foreground: oklch(0.935 0.006 85);
+  /* 老浏览器 oklch 兜底 */
+  --background: #23211E;
+  --foreground: #ECE7DF;
+  --card: #2D2A26;
+  --card-foreground: #ECE7DF;
+  --popover: #2D2A26;
+  --popover-foreground: #ECE7DF;
+  --primary: #E6E1D8;
+  --primary-foreground: #2B2823;
+  --brand: #DE8B59;
+  --brand-foreground: #2B211B;
+  --brand-soft: #51392B;
+  --sage: #9CC4B1;
+  --sage-foreground: #1D2B25;
+  --sage-soft: #2B3B34;
+  --secondary: #34312C;
+  --secondary-foreground: #ECE7DF;
+  --muted: #34312C;
+  --muted-foreground: #ADA59A;
+  --accent: #38342E;
+  --accent-foreground: #EFEBE3;
+  --destructive: #D46A5A;
+  --border: rgba(255, 245, 230, 0.14);
+  --input: rgba(255, 245, 230, 0.18);
+  --ring: #928A7F;
+  --subtle-foreground: #8D857A;
+  --background: oklch(0.195 0.008 82);
+  --foreground: oklch(0.935 0.012 85);
+  --card: oklch(0.238 0.009 82);
+  --card-foreground: oklch(0.935 0.012 85);
+  --popover: oklch(0.238 0.009 82);
+  --popover-foreground: oklch(0.935 0.012 85);
   /* 主按钮在深色下反相：浅底深字（浅色模式是深底浅字） */
-  --primary: oklch(0.905 0.008 85);
+  --primary: oklch(0.905 0.01 85);
   --primary-foreground: oklch(0.205 0.006 85);
-  /* 深色下橙要提亮、字用深色：亮橙配白字对比度不够 */
-  --brand: oklch(0.74 0.15 55);
+  /* 深色下赭橙提亮但不刺眼、字用深色：亮橙配白字对比度不够 */
+  --brand: oklch(0.72 0.135 48);
   --brand-foreground: oklch(0.2 0.03 45);
-  --brand-soft: oklch(0.32 0.07 45);
-  --secondary: oklch(0.278 0.007 85);
-  --secondary-foreground: oklch(0.935 0.006 85);
-  --muted: oklch(0.278 0.007 85);
-  --muted-foreground: oklch(0.715 0.007 85);
-  --accent: oklch(0.298 0.008 85);
-  --accent-foreground: oklch(0.945 0.006 85);
+  --brand-soft: oklch(0.32 0.06 45);
+  --sage: oklch(0.78 0.065 165);
+  --sage-foreground: oklch(0.2 0.025 165);
+  --sage-soft: oklch(0.29 0.035 165);
+  --secondary: oklch(0.28 0.01 82);
+  --secondary-foreground: oklch(0.935 0.012 85);
+  --muted: oklch(0.28 0.01 82);
+  --muted-foreground: oklch(0.72 0.012 82);
+  --accent: oklch(0.298 0.01 82);
+  --accent-foreground: oklch(0.945 0.01 85);
   --destructive: oklch(0.704 0.17 25);
   /* 边框用暖白低透明：硬编码 `rgba(255,255,255,..)` 会在暖底上偏蓝 */
-  --border: oklch(0.88 0.008 85 / 14%);
-  --input: oklch(0.88 0.008 85 / 18%);
-  --ring: oklch(0.62 0.01 85);
-  --subtle-foreground: oklch(0.58 0.007 85);
+  --border: oklch(0.88 0.01 82 / 14%);
+  --input: oklch(0.88 0.01 82 / 18%);
+  --ring: oklch(0.62 0.012 82);
+  --subtle-foreground: oklch(0.58 0.01 82);
   /* 图表：深底下要提亮，原来那批是给纯黑配的，太暗 */
   --chart-1: oklch(0.62 0.20 264);
   --chart-2: oklch(0.72 0.15 162);
   --chart-3: oklch(0.78 0.16 70);
   --chart-4: oklch(0.70 0.22 304);
   --chart-5: oklch(0.70 0.21 16);
-  --sidebar: oklch(0.222 0.006 85);
-  --sidebar-foreground: oklch(0.935 0.006 85);
+  --sidebar: oklch(0.222 0.008 82);
+  --sidebar-foreground: oklch(0.935 0.012 85);
   --sidebar-primary: oklch(0.62 0.20 264);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.298 0.008 85);
-  --sidebar-accent-foreground: oklch(0.945 0.006 85);
-  --sidebar-border: oklch(0.88 0.008 85 / 14%);
-  --sidebar-ring: oklch(0.62 0.01 85);
+  --sidebar-accent: oklch(0.298 0.01 82);
+  --sidebar-accent-foreground: oklch(0.945 0.01 85);
+  --sidebar-border: oklch(0.88 0.01 82 / 14%);
+  --sidebar-ring: oklch(0.62 0.012 82);
 }
 
 /* 深色下滚动条也跟主题走，否则一条亮条在暗界面上很扎眼 */
 .dark {
   color-scheme: dark;
+}
+
+/* 【2026-12-27】电子书/墨水屏友好：单色设备上提高对比、把强调色压深，不靠颜色区分信息 */
+@media (monochrome) {
+  :root {
+    --background: #F7F5F0;
+    --card: #FFFFFF;
+    --foreground: #1F1C18;
+    --muted-foreground: #4A453E;
+    --subtle-foreground: #6B645B;
+    --brand: #5A3A2A;
+    --brand-soft: #EDE6DE;
+    --sage: #3A4A42;
+    --border: #BDB5A9;
+    --input: #BDB5A9;
+  }
+}
+
+/* 系统开启"增强对比度"时：次要文字与边框加深（普通设备无影响） */
+@media (prefers-contrast: more) {
+  :root {
+    --muted-foreground: #544C43;
+    --subtle-foreground: #6E655B;
+    --border: #CFC3B2;
+    --input: #CFC3B2;
+  }
 }
 
 @layer base {
@@ -253,6 +346,13 @@
   body {
     @apply text-foreground;
     background-color: transparent;
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--brand-soft);
+    color: var(--foreground);
   }
 }
 

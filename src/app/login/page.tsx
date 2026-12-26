@@ -44,12 +44,22 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-muted p-4">
-            <Card className="w-full max-w-md">
-                <CardHeader>
-                    <CardTitle className="text-2xl text-center">
-                        {t.auth?.login?.title || 'Login'}
-                    </CardTitle>
+        <div className="relative flex min-h-screen items-center justify-center overflow-hidden p-4">
+            {/* 暖纸底 + 极轻的赭橙晕染；不依赖背景图/动画，电子书与旧浏览器也能安稳显示 */}
+            <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(195,94,58,0.10),transparent_55%)]" />
+            <Card className="relative w-full max-w-md rounded-2xl border-border/70 bg-card/95 shadow-[0_2px_4px_rgba(72,58,42,0.04),0_18px_50px_rgba(72,58,42,0.08)]">
+                <CardHeader className="items-center justify-items-center gap-2 pb-0 text-center">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand text-lg font-semibold text-brand-foreground shadow-sm">
+                        {language === "zh" ? "花" : "P"}
+                    </div>
+                    <div className="space-y-1">
+                        <p className="text-[11px] font-medium tracking-[0.24em] text-muted-foreground">
+                            {language === "zh" ? "花生错题本" : "Peanut's Notebook"}
+                        </p>
+                        <CardTitle className="font-serif text-2xl font-semibold tracking-tight">
+                            {t.auth?.login?.title || 'Login'}
+                        </CardTitle>
+                    </div>
                 </CardHeader>
                 <CardContent>
                     <form onSubmit={handleSubmit} className="space-y-4">
@@ -64,6 +74,7 @@ export default function LoginPage() {
                                 autoComplete="username"
                                 value={username}
                                 onChange={(e) => setUsername(e.target.value)}
+                                className="h-11 rounded-xl border-border/80 bg-background/60"
                                 required
                             />
                         </div>
@@ -77,20 +88,23 @@ export default function LoginPage() {
                                 type="password"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
+                                className="h-11 rounded-xl border-border/80 bg-background/60"
                                 required
                             />
                         </div>
                         {error && (
-                            <div className="text-red-600 text-sm text-center">{error}</div>
+                            <div className="rounded-lg bg-rose-50 px-3 py-2 text-center text-sm text-rose-700 dark:bg-rose-950/40 dark:text-rose-200">
+                                {error}
+                            </div>
                         )}
-                        <Button type="submit" className="w-full" disabled={loading}>
+                        <Button type="submit" className="h-11 w-full rounded-xl bg-brand text-brand-foreground hover:bg-brand/90" disabled={loading}>
                             {loading
                                 ? (t.auth?.login?.loggingIn || 'Logging in...')
                                 : (t.auth?.login?.action || 'Login')}
                         </Button>
                         <div className="text-center text-sm text-muted-foreground">
                             {t.auth?.login?.noAccount || "Don't have an account? "}
-                            <Link href="/register" className="text-primary hover:underline">
+                            <Link href="/register" className="font-medium text-brand underline-offset-4 hover:underline">
                                 {t.auth?.login?.registerNow || 'Register now'}
                             </Link>
                         </div>

@@ -86,6 +86,12 @@ function HomeContent() {
      */
     const [gradeTerm, setGradeTerm] = useState("");
     const L = (zh: string, en: string) => (language === "zh" ? zh : en);
+    /** 【2026-12-27 视觉 2.0】首页入口统一成「暖纸卡 + 墨色图标 + 赭橙 hover」，不再彩虹色 */
+    const quickCardClass =
+        "group relative h-14 w-full flex-col gap-0.5 overflow-hidden rounded-xl border border-border/70 bg-card px-1 text-xs shadow-[0_1px_2px_rgba(72,58,42,0.04)] transition-all hover:-translate-y-px hover:border-brand/35 hover:bg-card dark:bg-card dark:hover:bg-accent/30 sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm";
+    const quickWatermarkClass =
+        "pointer-events-none absolute -bottom-3 -right-3 h-16 w-16 rotate-12 text-foreground/[0.05] transition-transform duration-300 group-hover:scale-110 group-hover:text-brand/10";
+    const quickIconClass = "relative h-5 w-5 shrink-0 text-muted-foreground transition-colors group-hover:text-brand";
     const userName = session?.user?.name || session?.user?.email || "User";
     const userInitial = userName.slice(0, 1).toUpperCase();
 
@@ -497,7 +503,7 @@ function HomeContent() {
                 message={getProgressMessage()}
             />
 
-            <div className="container mx-auto space-y-4 p-4 pb-20">
+            <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 pb-20 sm:px-6">
                 {/**
                  * 【2026-10-19 空空第 1、2 条】顶栏：
                  *   · 左上角 = **用户名**，点它进设置（齿轮撤掉，退出也搬进设置里）
@@ -517,7 +523,7 @@ function HomeContent() {
                         className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/50"
                         title={L("点这里进设置（退出也在里面）", "Settings — logout is inside too")}
                     >
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-medium text-primary">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand ring-1 ring-brand/15">
                             {userInitial}
                         </span>
                         <span className="max-w-[9rem] truncate text-sm font-medium">{userName}</span>
@@ -616,20 +622,15 @@ function HomeContent() {
                          */}
                         <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                             <Link href="/batch">
-                                <Button
-                                    variant="outline"
-                                    className="group relative h-14 w-full flex-col gap-0.5 overflow-hidden px-1 text-xs sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm bg-card hover:bg-accent"
-                                >
-                                    <span aria-hidden className="pointer-events-none absolute inset-x-3 top-0 h-[2px] bg-sky-500/60" />
-                                    <Upload aria-hidden className="pointer-events-none absolute -bottom-3 -right-3 size-16 rotate-12 text-blue-600/20 dark:text-blue-300/15 transition-transform duration-300 group-hover:scale-110"
-                                        style={{ width: "4rem", height: "4rem" }} />
-                                    <Upload className="relative h-5 w-5 shrink-0" />
-                                    <span className="truncate">{L("批量上传", "Bulk")}</span>
+                                <Button variant="outline" className={quickCardClass}>
+                                    <Upload aria-hidden className={quickWatermarkClass} />
+                                    <Upload className={quickIconClass} />
+                                    <span className="relative truncate font-medium">{L("批量上传", "Bulk")}</span>
                                 </Button>
                             </Link>
                             <Button
                                 variant="outline"
-                                className="group relative h-14 flex-col gap-0.5 overflow-hidden px-1 text-xs sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm bg-card hover:bg-accent"
+                                className={quickCardClass}
                                 title={
                                     isScreenshotSupported()
                                         ? L("抓取屏幕或某个标签页", "Capture the screen or a tab")
@@ -645,34 +646,22 @@ function HomeContent() {
                                     }
                                 }}
                             >
-                                <span aria-hidden className="pointer-events-none absolute inset-x-3 top-0 h-[2px] bg-teal-500/60" />
-                                <Monitor aria-hidden className="pointer-events-none absolute -bottom-3 -right-3 size-16 rotate-12 text-teal-600/20 dark:text-teal-300/15 transition-transform duration-300 group-hover:scale-110"
-                                        style={{ width: "4rem", height: "4rem" }} />
-                                <Monitor className="relative h-5 w-5 shrink-0" />
-                                <span className="truncate">{L("屏幕截图", "Shot")}</span>
+                                <Monitor aria-hidden className={quickWatermarkClass} />
+                                <Monitor className={quickIconClass} />
+                                <span className="relative truncate font-medium">{L("屏幕截图", "Shot")}</span>
                             </Button>
                             <Link href="/tags">
-                                <Button
-                                    variant="outline"
-                                    className="group relative h-14 w-full flex-col gap-0.5 overflow-hidden px-1 text-xs sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm bg-card hover:bg-accent"
-                                >
-                                    <span aria-hidden className="pointer-events-none absolute inset-x-3 top-0 h-[2px] bg-violet-500/60" />
-                                    <Tags aria-hidden className="pointer-events-none absolute -bottom-3 -right-3 size-16 rotate-12 text-violet-600/20 dark:text-violet-300/15 transition-transform duration-300 group-hover:scale-110"
-                                        style={{ width: "4rem", height: "4rem" }} />
-                                    <Tags className="relative h-5 w-5 shrink-0" />
-                                    <span className="truncate">{L("标签管理", "Tags")}</span>
+                                <Button variant="outline" className={quickCardClass}>
+                                    <Tags aria-hidden className={quickWatermarkClass} />
+                                    <Tags className={quickIconClass} />
+                                    <span className="relative truncate font-medium">{L("标签管理", "Tags")}</span>
                                 </Button>
                             </Link>
                             <Link href="/scan">
-                                <Button
-                                    variant="outline"
-                                    className="group relative h-14 w-full flex-col gap-0.5 overflow-hidden px-1 text-xs sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm bg-card hover:bg-accent"
-                                >
-                                    <span aria-hidden className="pointer-events-none absolute inset-x-3 top-0 h-[2px] bg-emerald-500/60" />
-                                    <QrCode aria-hidden className="pointer-events-none absolute -bottom-3 -right-3 size-16 rotate-12 text-emerald-600/20 dark:text-emerald-300/15 transition-transform duration-300 group-hover:scale-110"
-                                        style={{ width: "4rem", height: "4rem" }} />
-                                    <QrCode className="relative h-5 w-5 shrink-0" />
-                                    <span className="truncate">{L("扫二维码", "QR")}</span>
+                                <Button variant="outline" className={quickCardClass}>
+                                    <QrCode aria-hidden className={quickWatermarkClass} />
+                                    <QrCode className={quickIconClass} />
+                                    <span className="relative truncate font-medium">{L("扫二维码", "QR")}</span>
                                 </Button>
                             </Link>
                         </div>
@@ -695,20 +684,18 @@ function HomeContent() {
                             </div>
                             <Link
                                 href="/notebooks"
-                                className="group relative flex items-center justify-center gap-2 overflow-hidden rounded-lg border px-3 py-3 transition-colors hover:bg-accent/40 sm:py-4 lg:gap-3 lg:py-5 bg-card hover:bg-accent"
+                                className="group relative flex items-center justify-center gap-2 overflow-hidden rounded-xl border border-border/70 bg-card px-3 py-3 shadow-[0_1px_2px_rgba(72,58,42,0.04)] transition-all hover:-translate-y-px hover:border-brand/35 hover:bg-card sm:py-4 lg:gap-3 lg:py-5"
                             >
-                                <span aria-hidden className="pointer-events-none absolute inset-x-3 top-0 h-[2px] bg-amber-500/60" />
-                                <BookOpen aria-hidden className="pointer-events-none absolute -bottom-5 -right-4 h-24 w-24 rotate-12 text-amber-600/20 dark:text-amber-300/15 transition-transform duration-300 group-hover:scale-110" />
-                                <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground lg:h-5 lg:w-5" />
+                                <BookOpen aria-hidden className="pointer-events-none absolute -bottom-5 -right-4 h-24 w-24 rotate-12 text-foreground/[0.05] transition-transform duration-300 group-hover:scale-110 group-hover:text-brand/10" />
+                                <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-brand lg:h-5 lg:w-5" />
                                 <span className="text-sm font-medium lg:text-base">{L("查看题册", "Notebooks")}</span>
                             </Link>
                             <Link
                                 href="/insights/write"
-                                className="group relative flex items-center justify-center gap-2 overflow-hidden rounded-lg border px-3 py-3 transition-colors hover:bg-accent/40 sm:py-4 lg:gap-3 lg:py-5 bg-card hover:bg-accent"
+                                className="group relative flex items-center justify-center gap-2 overflow-hidden rounded-xl border border-border/70 bg-card px-3 py-3 shadow-[0_1px_2px_rgba(72,58,42,0.04)] transition-all hover:-translate-y-px hover:border-brand/35 hover:bg-card sm:py-4 lg:gap-3 lg:py-5"
                             >
-                                <span aria-hidden className="pointer-events-none absolute inset-x-3 top-0 h-[2px] bg-lime-500/60" />
-                                <Sprout aria-hidden className="pointer-events-none absolute -bottom-5 -right-4 h-24 w-24 rotate-12 text-lime-600/20 dark:text-lime-300/15 transition-transform duration-300 group-hover:scale-110" />
-                                <Sprout className="h-4 w-4 shrink-0 text-muted-foreground lg:h-5 lg:w-5" />
+                                <Sprout aria-hidden className="pointer-events-none absolute -bottom-5 -right-4 h-24 w-24 rotate-12 text-foreground/[0.05] transition-transform duration-300 group-hover:scale-110 group-hover:text-sage/15" />
+                                <Sprout className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-sage lg:h-5 lg:w-5" />
                                 <span className="text-sm font-medium lg:text-base">{L("日积月累", "Notes")}</span>
                             </Link>
                         </div>
@@ -723,7 +710,10 @@ function HomeContent() {
                          * 他说"不够醒目突出，想调整为天蓝色" ⇒ `sky-400`，
                          * 暗色主题配 `sky-600`（不然浅蓝在深底上发白发飘）。
                          */}
-                        <div className="rounded-xl border border-dashed border-sky-400 p-2 dark:border-sky-600">
+                        <section className="rounded-2xl border border-border/60 bg-card/70 p-2.5 shadow-[0_1px_2px_rgba(72,58,42,0.03)] sm:p-3">
+                        <div className="mb-1 px-1.5 text-[11px] font-medium tracking-[0.14em] text-muted-foreground">
+                            {L("工具与资料", "Tools & notes")}
+                        </div>
                         <div className="grid grid-cols-4 gap-0.5">
                             {[
                                 { zh: "复练纸库", en: "Review sheet", Icon: Layers, href: "/review-volumes?kind=review" },
@@ -744,15 +734,15 @@ function HomeContent() {
                                     <Link
                                         key={zh}
                                         href={href}
-                                        className="flex flex-col items-center justify-center gap-1 rounded-lg px-1 py-2.5 text-center transition-colors hover:bg-accent/50 sm:flex-row sm:gap-2 lg:gap-3 lg:py-3"
+                                        className="group flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-2.5 text-center text-foreground/80 transition-colors hover:bg-accent/70 hover:text-foreground sm:flex-row sm:gap-2 lg:gap-3 lg:py-3"
                                     >
-                                        <Icon className="h-[18px] w-[18px] shrink-0 text-muted-foreground lg:h-5 lg:w-5" />
+                                        <Icon className="h-[18px] w-[18px] shrink-0 text-muted-foreground transition-colors group-hover:text-sage lg:h-5 lg:w-5" />
                                         <span className="text-xs leading-tight sm:text-xs lg:text-sm">{L(zh, en)}</span>
                                     </Link>
                                 ) : (
                                     <div
                                         key={zh}
-                                        className="flex cursor-not-allowed flex-col items-center justify-center gap-1 rounded-lg px-1 py-2.5 text-center opacity-40 sm:flex-row sm:gap-2 lg:gap-3 lg:py-3"
+                                        className="flex cursor-not-allowed flex-col items-center justify-center gap-1 rounded-xl px-1 py-2.5 text-center opacity-35 sm:flex-row sm:gap-2 lg:gap-3 lg:py-3"
                                         title={L("还没做", "Not built yet")}
                                     >
                                         <Icon className="h-[18px] w-[18px] shrink-0 lg:h-5 lg:w-5" />
@@ -761,7 +751,7 @@ function HomeContent() {
                                 ),
                             )}
                         </div>
-                        </div>
+                        </section>
                     </>
                 )}
 
