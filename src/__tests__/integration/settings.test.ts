@@ -88,6 +88,38 @@ describe('/api/settings', () => {
 
             expect(data.allowRegistration).toBe(true);
         });
+
+        it('【2026-12-26 修】普通用户拿不到 updater.watchtowerToken 明文（应掩码）', async () => {
+            mocks.mockGetServerSession.mockResolvedValue({
+                user: { email: 'kid@test.com', role: 'user' },
+                expires: '2099-01-01T00:00:00.000Z',
+            });
+            mocks.mockGetAppConfig.mockReturnValueOnce({
+                aiProvider: 'gemini',
+                updater: { watchtowerToken: 'wt-secret-token', watchtowerUrl: 'http://watchtower:8080' },
+            });
+
+            const response = await GET();
+            const data = await response.json();
+
+            expect(response.status).toBe(200);
+            expect(data.updater.watchtowerUrl).toBe('http://watchtower:8080');
+            expect(data.updater.watchtowerToken).toBe('********');
+            expect(JSON.stringify(data)).not.toContain('wt-secret-token');
+        });
+
+        it('【2026-12-26 修】管理员仍能拿到 updater.watchtowerToken（设置/排障需要）', async () => {
+            mocks.mockGetAppConfig.mockReturnValueOnce({
+                aiProvider: 'gemini',
+                updater: { watchtowerToken: 'wt-secret-token', watchtowerUrl: 'http://watchtower:8080' },
+            });
+
+            const response = await GET();
+            const data = await response.json();
+
+            expect(response.status).toBe(200);
+            expect(data.updater.watchtowerToken).toBe('wt-secret-token');
+        });
     });
 
     describe('POST /api/settings', () => {

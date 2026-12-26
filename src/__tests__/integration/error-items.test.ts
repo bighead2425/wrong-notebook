@@ -129,6 +129,7 @@ import { DELETE as DELETE_ITEM } from '@/app/api/error-items/[id]/delete/route';
 /** 【2026-10-16 如如】详情页「复习结果」那张表的数据源（只读） */
 import { GET as GET_REVIEW_EVENTS } from '@/app/api/error-items/[id]/review-events/route';
 import { getServerSession } from 'next-auth';
+import { formatDateStamp, formatQuestionNo } from '@/lib/question-no';
 /** 【2026-10-16 如如】用**前端那个构造器**拼事件 ⇒ 顺手把"两端形状一致"也验了 */
 import { reviewEventDraft } from '@/lib/review-event-draft';
 
@@ -342,6 +343,67 @@ describe('/api/error-items', () => {
             const response = await POST(request);
 
             expect(response.status).toBe(201);
+        });
+
+        it('【2026-12-26 修】自动题号按当天最大流水 +1（硬删后不复用旧号）', async () => {
+            const dateStamp = formatDateStamp(new Date());
+            const existing = [formatQuestionNo('OT', dateStamp, 5)];
+            mocks.mockPrismaErrorItem.findMany.mockResolvedValueOnce([{ source: existing[0], legacySource: null }]);
+            mocks.mockPrismaErrorItem.create.mockResolvedValue({
+                id: 'error-item-6',
+                userId: 'user-123',
+                masteryLevel: 0,
+            });
+
+            const request = new Request('http://localhost/api/error-items', {
+                method: 'POST',
+                body: JSON.stringify({
+                    questionText: '求和 1+1',
+                    answerText: '2',
+                    analysis: '1+1=2',
+                    originalImageUrl: 'data:image/png;base64,test...',
+                }),
+                headers: { 'Content-Type': 'application/json' },
+            });
+
+            const response = await POST(request);
+            expect(response.status).toBe(201);
+            expect(mocks.mockPrismaErrorItem.findMany).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    where: expect.objectContaining({
+                        userId: 'user-123',
+                        OR: expect.any(Array),
+                    }),
+                }),
+            );
+            // 已有 005 ⇒ 下一笔是 006（不是 002，也不是重复的 005）
+            expect(mocks.mockPrismaErrorItem.create).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    data: expect.objectContaining({ source: formatQuestionNo('OT', dateStamp, 6) }),
+                }),
+            );
+        });
+
+        it('【2026-12-26 修】手动填的题号与已有题号重复 ⇒ 409，不创建', async () => {
+            // 第一次 findFirst 是 2 秒去重、第二次是题号重复检查
+            mocks.mockPrismaErrorItem.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'existing-item' });
+
+            const request = new Request('http://localhost/api/error-items', {
+                method: 'POST',
+                body: JSON.stringify({
+                    questionText: '一道新题',
+                    answerText: '答案',
+                    analysis: '解析',
+                    source: 'SX20261206001',
+                    originalImageUrl: 'data:image/png;base64,test...',
+                }),
+                headers: { 'Content-Type': 'application/json' },
+            });
+
+            const response = await POST(request);
+            expect(response.status).toBe(409);
+            expect((await response.json()).message).toContain('题号已经存在');
+            expect(mocks.mockPrismaErrorItem.create).not.toHaveBeenCalled();
         });
     });
 

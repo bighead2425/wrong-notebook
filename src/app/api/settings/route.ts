@@ -52,6 +52,13 @@ function maskSecrets(config: AppConfig): AppConfig {
         azure: config.azure
             ? { ...config.azure, apiKey: config.azure.apiKey ? MASK : '' }
             : config.azure,
+        /**
+         * 【2026-12-26 修】`updater.watchtowerToken` 也是密钥 —— 之前漏掩码了，
+         * 任何登录用户 GET /api/settings 都能拿到它并直接 POST watchtower 触发重建。
+         */
+        updater: config.updater
+            ? { ...config.updater, watchtowerToken: config.updater.watchtowerToken ? MASK : '' }
+            : config.updater,
     };
 }
 
