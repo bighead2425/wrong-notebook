@@ -35,18 +35,17 @@ export function extractQuestionNoFromOcr(raw: string | null | undefined): string
     const compact = text.replace(/[^A-Z0-9]/g, "");
     /**
      * 【2026-12-08】题号变成 13/14 位（末位是校验字符，可能是**数字**）。
-     * 先按 14 位试（含校验），校验不过再退回前 13 位——
-     * 因为 AI 有时会把编号后面的字（如年级）粘上来，多截一位反而更干净。
-     * ⚠️ 真正"读错一位"的情况，14 位与 13 位都会校验/查库失败，最终仍回到手输。
+     * 【2026-12-26】14 位候选必须校验通过；**校验失败直接丢弃并返回 null**，
+     * 绝不截成 13 位再当旧号认（红线 9）。AI 若把编号后面的字（如年级）粘上来
+     * 拼成校验不过的 14 位，宁可认不出、让上层回到手输，也不拿错号去查另一道旧题。
+     * 13 位旧号照旧接受（旧纸兼容）。
      */
     const candidates = compact.match(/[A-Z]{2}\d{11}[0-9A-Z]?/g) ?? [];
     for (const c of candidates) {
         const no = parseQuestionNo(c);
         if (no) return no;
-        if (c.length === 14) {
-            const shorter = parseQuestionNo(c.slice(0, 13));
-            if (shorter) return shorter;
-        }
+        // 14 位校验失败：直接判认不出（不截 13 位，也不走下面的二次机会）
+        if (c.length === 14) return null;
     }
 
     // 二次机会：AI 可能在编号中间插了别的字符，按"两字母 + 11 位数字"再扫一遍原文
