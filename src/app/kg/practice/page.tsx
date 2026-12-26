@@ -11,6 +11,9 @@ import { KgQuiz, type QuizQuestion } from "@/components/kg/quiz";
  *
  * 【2026-12-22 视觉重做】页头压成「模式标签 + 路径 / 知识点名 / 说明」三层；
  * 版权与 AI 初稿提示收进底部折叠，不再和题目抢视线。
+ *
+ * 【2026-12-26 T2】判分在服务端：这里不再 select/下发 `answer` 与 `explanation`，
+ * 由 `POST /api/kg/practice/answer` 判分并写 KgAttempt 后才返回（见 lib/kg/practice-service.ts）。
  */
 
 export const dynamic = "force-dynamic";
@@ -51,8 +54,6 @@ export default async function KgPracticePage({
             type: true,
             difficulty: true,
             choices: true,
-            answer: true,
-            explanation: true,
             figure: true,
         },
     });
@@ -77,8 +78,6 @@ export default async function KgPracticePage({
                 type: q.type,
                 difficulty: q.difficulty,
                 choices,
-                answer: q.answer,
-                explanation: q.explanation,
                 figure: q.figure,
             };
         });
