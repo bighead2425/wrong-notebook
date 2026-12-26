@@ -1957,7 +1957,7 @@ html[data-bg="on"]:not(.dark) .bg-cast {
   display: block;
 }
 
-/* 深色：星点 + 弯月 */
+/* 深色：星点 + 满月 */
 html[data-bg="on"].dark .bg-stars-wrap,
 html[data-bg="on"].dark .bg-hero-stars,
 html[data-bg="on"].dark .bg-moon {
@@ -2242,30 +2242,29 @@ html[data-bg="on"].dark .bg-shooting-stars {
   }
 }
 
-/* —— 弯月 ——
+/* —— 满月 ——
  *
- * **缺口朝左**（亮面在右）：这是蛾眉月，农历初三到初五傍晚西方天空
- * 真实可见的朝向。另一种"缺口朝右"是残月，要熬到黎明前才看得到。
- *
- * 月亮用内联 SVG 画：**月晕（radialGradient）+ 球面明暗（linearGradient）+ 遮罩出月牙**。
- * 全部是静态渐变，绘制一次就缓存，不参与逐帧计算。
+ * 【视觉 2.2】原来是遮罩挖出的弯月，看着像简笔画；改成**满月球体**：
+ * 月晕 + 月海暗斑 + 环形山辐射纹 + 左上高光/右下暗缘的球面受光，安静、立体。
+ * 月亮用内联 SVG 画，全部静态渐变/滤镜，绘制一次缓存；只有外层容器上下微浮
+ * （transform only，不触发重绘）。
  *
  * 颜色由 `--moon-color` 控制（皎白 → 淡黄 → 暖金 → 浅橙 → 血月）。
  */
 .bg-moon {
   /* 【2026-12-05】试过右下低空（v193），空空反馈"太低、看不到" ⇒ 回到右上高位。
-     【2026-12-27】略放大并加月面纹理；微弱上下漂浮（transform only）。 */
-  --moon-size: 14.5vmin;
+     【2026-12-27 视觉 2.2】略放大，留出月晕与月面细节；微弱上下漂浮（transform only）。 */
+  --moon-size: 16vmin;
   position: absolute;
   right: 3%;
   top: 5%;
   width: var(--moon-size);
   height: var(--moon-size);
-  min-width: 84px;
-  min-height: 84px;
-  max-width: 126px;
-  max-height: 126px;
-  opacity: 0.97;
+  min-width: 90px;
+  min-height: 90px;
+  max-width: 140px;
+  max-height: 140px;
+  opacity: 0.98;
   animation: bg-moon-float 18s ease-in-out infinite alternate;
 }
 
@@ -2278,13 +2277,13 @@ html[data-bg="on"].dark .bg-shooting-stars {
   }
 }
 
-/* 月亮本体改成 SVG 画（见 background-scene.tsx）：一层月晕 + 一层球面明暗。
-   纯 CSS 的 inset box-shadow 只有一个纯色月牙，没有过渡，看着像贴纸。 */
+/* 月亮本体改成 SVG 画（见 background-scene.tsx）：月晕 → 月海 → 环形山 → 球面受光。
+   双层投影：贴边的亮晕 + 更远的柔光，夜里像真的在发光。 */
 .bg-moon svg {
   display: block;
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 0 16px rgba(255, 240, 205, 0.22));
+  filter: drop-shadow(0 0 9px rgba(255, 244, 214, 0.34)) drop-shadow(0 0 34px rgba(255, 236, 190, 0.16));
 }
 
 /* —— 页面切到后台时暂停 —— */

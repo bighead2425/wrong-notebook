@@ -372,38 +372,93 @@ export function BackgroundScene() {
                 </div>
 
                 {/*
-                 * 弯月：**缺口朝左**（蛾眉月，傍晚西方天空真实可见的朝向）。
-                 * 三层：月晕 → 月牙本体（遮罩挖出）→ 球面明暗。
+                 * 满月（视觉 2.2）：不再用"遮罩挖月牙"的简笔画做法，改为球体明暗 + 月海 + 环形山：
+                 * 外层柔光月晕 → 满月圆盘 → 月海（模糊的暗斑）→ 环形山与第谷辐射纹 →
+                 * 球面受光（左上高光、右下暗缘，立体感）。全部静态渐变/滤镜，只绘制一次。
+                 * 颜色仍由 `--moon-color` 控制（皎白 → 血月）。
                  */}
                 <div className="bg-moon">
                     <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                         <defs>
-                            <radialGradient id="bg-moon-halo">
-                                <stop offset="0%" stopColor="var(--moon-color)" stopOpacity="0.34" />
-                                <stop offset="30%" stopColor="var(--moon-color)" stopOpacity="0.14" />
-                                <stop offset="58%" stopColor="var(--moon-color)" stopOpacity="0.05" />
+                            <radialGradient id="bg-moon-halo" cx="50%" cy="50%" r="50%">
+                                <stop offset="0%" stopColor="var(--moon-color)" stopOpacity="0.5" />
+                                <stop offset="46%" stopColor="var(--moon-color)" stopOpacity="0.34" />
+                                <stop offset="60%" stopColor="var(--moon-color)" stopOpacity="0.2" />
+                                <stop offset="72%" stopColor="var(--moon-color)" stopOpacity="0.08" />
+                                <stop offset="86%" stopColor="var(--moon-color)" stopOpacity="0.02" />
                                 <stop offset="100%" stopColor="var(--moon-color)" stopOpacity="0" />
                             </radialGradient>
-                            <linearGradient id="bg-moon-sheen" x1="0.15" y1="0.08" x2="0.9" y2="0.95">
-                                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.55" />
-                                <stop offset="42%" stopColor="#ffffff" stopOpacity="0.12" />
-                                <stop offset="100%" stopColor="#000000" stopOpacity="0.24" />
-                            </linearGradient>
-                            <mask id="bg-moon-crescent">
-                                <circle cx="50" cy="50" r="30" fill="#ffffff" />
-                                <circle cx="37" cy="50" r="29" fill="#000000" />
-                            </mask>
+                            <radialGradient id="bg-moon-limb" cx="0.4" cy="0.36" r="0.74">
+                                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.34" />
+                                <stop offset="30%" stopColor="#ffffff" stopOpacity="0.1" />
+                                <stop offset="56%" stopColor="#ffffff" stopOpacity="0" />
+                                <stop offset="74%" stopColor="#1a1526" stopOpacity="0.1" />
+                                <stop offset="90%" stopColor="#151020" stopOpacity="0.3" />
+                                <stop offset="100%" stopColor="#100c1a" stopOpacity="0.52" />
+                            </radialGradient>
+                            <filter id="bg-moon-soft" x="-30%" y="-30%" width="160%" height="160%">
+                                <feGaussianBlur stdDeviation="1.3" />
+                            </filter>
+                            <filter id="bg-moon-ray" x="-30%" y="-30%" width="160%" height="160%">
+                                <feGaussianBlur stdDeviation="0.45" />
+                            </filter>
+                            <clipPath id="bg-moon-clip">
+                                <circle cx="50" cy="50" r="28" />
+                            </clipPath>
                         </defs>
                         <circle cx="50" cy="50" r="50" fill="url(#bg-moon-halo)" />
-                        <circle cx="50" cy="50" r="30" fill="var(--moon-color)" mask="url(#bg-moon-crescent)" />
-                        {/* 月面淡淡的环形山纹理（只落在亮面里） */}
-                        <g mask="url(#bg-moon-crescent)" opacity="0.11" fill="#4a3528">
-                            <circle cx="61" cy="36" r="4.6" />
-                            <circle cx="69" cy="50" r="3.0" />
-                            <circle cx="57" cy="60" r="2.2" />
-                            <circle cx="65" cy="66" r="1.6" />
+                        <g clipPath="url(#bg-moon-clip)">
+                            <circle cx="50" cy="50" r="28" fill="var(--moon-color)" />
+                            {/* 月海：风暴洋/雨海/澄海/静海/危海/丰富海/云海/湿海/酒海等暗斑 */}
+                            <g fill="#6b5b53" opacity="0.5" filter="url(#bg-moon-soft)">
+                                <ellipse cx="35.5" cy="46" rx="6.8" ry="13" transform="rotate(-18 35.5 46)" opacity="0.75" />
+                                <ellipse cx="42" cy="40" rx="7.2" ry="6.4" opacity="0.9" />
+                                <ellipse cx="55" cy="41.5" rx="5" ry="4.8" opacity="0.85" />
+                                <ellipse cx="59" cy="48" rx="4.6" ry="4" opacity="0.8" />
+                                <ellipse cx="67.5" cy="44.5" rx="2.1" ry="2.9" opacity="0.9" />
+                                <ellipse cx="61.5" cy="56.5" rx="3.2" ry="3.8" transform="rotate(20 61.5 56.5)" opacity="0.75" />
+                                <ellipse cx="56.5" cy="60.2" rx="1.8" ry="1.7" opacity="0.7" />
+                                <ellipse cx="49.5" cy="59" rx="3.4" ry="3" opacity="0.75" />
+                                <ellipse cx="41" cy="59.5" rx="2.7" ry="2.6" opacity="0.7" />
+                                <ellipse cx="44.5" cy="52.5" rx="2.2" ry="1.8" opacity="0.6" />
+                                <ellipse cx="50.5" cy="46.5" rx="2" ry="2.4" opacity="0.55" />
+                            </g>
+                            {/* 环形山暗点 */}
+                            <g fill="#3d2f2a" opacity="0.22">
+                                <circle cx="57" cy="37" r="0.8" />
+                                <circle cx="63" cy="46" r="0.6" />
+                                <circle cx="46" cy="44" r="0.7" />
+                                <circle cx="38" cy="56" r="0.6" />
+                                <circle cx="53" cy="52" r="0.5" />
+                                <circle cx="44" cy="34" r="0.6" />
+                                <circle cx="59" cy="39.5" r="0.5" />
+                            </g>
+                            {/* 第谷/哥白尼辐射纹与亮斑（淡淡的） */}
+                            <g filter="url(#bg-moon-ray)" stroke="#ffffff" strokeLinecap="round" fill="none">
+                                <g opacity="0.3" strokeWidth="0.55">
+                                    <path d="M49 66.5 L43.5 55" />
+                                    <path d="M49 66.5 L53.5 53.5" />
+                                    <path d="M49 66.5 L58.5 65" />
+                                    <path d="M49 66.5 L41 71.5" />
+                                    <path d="M49 66.5 L50.5 75" />
+                                </g>
+                                <g opacity="0.22" strokeWidth="0.45">
+                                    <path d="M41.5 51.5 L37 46" />
+                                    <path d="M41.5 51.5 L46 47.5" />
+                                    <path d="M41.5 51.5 L36.5 55.5" />
+                                </g>
+                            </g>
+                            <g fill="#ffffff">
+                                <circle cx="49" cy="66.5" r="1.1" opacity="0.6" />
+                                <circle cx="41.5" cy="51.5" r="0.9" opacity="0.5" />
+                                <circle cx="33.5" cy="50.5" r="0.6" opacity="0.38" />
+                                <circle cx="33" cy="42" r="0.6" opacity="0.42" />
+                                <circle cx="45" cy="31" r="0.45" opacity="0.25" />
+                            </g>
+                            {/* 球面受光：左上高光 → 右下暗缘 */}
+                            <circle cx="50" cy="50" r="28" fill="url(#bg-moon-limb)" />
                         </g>
-                        <circle cx="50" cy="50" r="30" fill="url(#bg-moon-sheen)" mask="url(#bg-moon-crescent)" />
+                        <circle cx="50" cy="50" r="27.7" fill="none" stroke="#ffffff" strokeOpacity="0.12" strokeWidth="0.7" />
                     </svg>
                 </div>
             </div>
