@@ -45,9 +45,12 @@ export default function LoginPage() {
 
     return (
         <div className="relative flex min-h-screen items-center justify-center overflow-hidden p-4">
-            {/* 暖纸底 + 极轻的赭橙晕染；不依赖背景图/动画，电子书与旧浏览器也能安稳显示 */}
-            <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(195,94,58,0.10),transparent_55%)]" />
-            <Card className="relative w-full max-w-md rounded-2xl border-border/70 bg-card/95 shadow-[0_2px_4px_rgba(72,58,42,0.04),0_18px_50px_rgba(72,58,42,0.08)]">
+            {/* 暖纸底 + 极轻的粉/蓝柔光晕染；不依赖背景图/动画，电子书与旧浏览器也能安稳显示 */}
+            <div
+                aria-hidden
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(176,86,114,0.12),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(78,115,163,0.10),transparent_58%)]"
+            />
+            <Card className="glass-surface relative w-full max-w-md rounded-2xl">
                 <CardHeader className="items-center justify-items-center gap-2 pb-0 text-center">
                     <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand text-lg font-semibold text-brand-foreground shadow-sm">
                         {language === "zh" ? "花" : "P"}

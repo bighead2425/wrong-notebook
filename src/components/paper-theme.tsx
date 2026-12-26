@@ -61,10 +61,10 @@ export function readAppearanceCache(): Appearance | null {
 }
 
 export const PAPER_THEMES: { id: PaperTheme; zh: string; en: string; swatch: string }[] = [
-    { id: "ivory", zh: "纸白", en: "Ivory", swatch: "oklch(0.975 0.007 85)" },
+    { id: "ivory", zh: "纸白", en: "Ivory", swatch: "oklch(0.972 0.012 84)" },
     { id: "white", zh: "纯白", en: "White", swatch: "oklch(1 0 0)" },
     { id: "cool", zh: "浅灰", en: "Cool grey", swatch: "oklch(0.972 0.004 240)" },
-    { id: "cream", zh: "米黄", en: "Cream", swatch: "oklch(0.966 0.018 92)" },
+    { id: "cream", zh: "米黄", en: "Cream", swatch: "oklch(0.96 0.022 88)" },
 ];
 
 export interface Appearance {

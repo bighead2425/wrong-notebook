@@ -86,12 +86,11 @@ function HomeContent() {
      */
     const [gradeTerm, setGradeTerm] = useState("");
     const L = (zh: string, en: string) => (language === "zh" ? zh : en);
-    /** 【2026-12-27 视觉 2.0】首页入口统一成「暖纸卡 + 墨色图标 + 赭橙 hover」，不再彩虹色 */
+    /** 【2026-12-27 视觉 2.1】首页：磨砂玻璃卡 + 柔彩功能色（粉=录入、蓝=练习/题册、紫=知识、绿=积累、杏=工具） */
     const quickCardClass =
-        "group relative h-14 w-full flex-col gap-0.5 overflow-hidden rounded-xl border border-border/70 bg-card px-1 text-xs shadow-[0_1px_2px_rgba(72,58,42,0.04)] transition-all hover:-translate-y-px hover:border-brand/35 hover:bg-card dark:bg-card dark:hover:bg-accent/30 sm:h-12 sm:flex-row sm:gap-2 sm:text-xs lg:h-14 lg:gap-2.5 lg:text-sm";
-    const quickWatermarkClass =
-        "pointer-events-none absolute -bottom-3 -right-3 h-16 w-16 rotate-12 text-foreground/[0.05] transition-transform duration-300 group-hover:scale-110 group-hover:text-brand/10";
-    const quickIconClass = "relative h-5 w-5 shrink-0 text-muted-foreground transition-colors group-hover:text-brand";
+        "glass-surface group relative h-[74px] w-full flex-col gap-1 rounded-2xl px-1 text-xs transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0 sm:h-14 sm:flex-row sm:gap-2.5 sm:text-xs lg:h-16 lg:gap-3 lg:text-sm";
+    const quickIconTileClass =
+        "relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-7 sm:w-7 lg:h-8 lg:w-8";
     const userName = session?.user?.name || session?.user?.email || "User";
     const userInitial = userName.slice(0, 1).toUpperCase();
 
@@ -510,7 +509,7 @@ function HomeContent() {
                  *   · 顶端中间 = **年级 / 学期**
                  *   · 右侧 = **扫一扫**（单独一个按钮，不再和设置/退出挤成一小撮）
                  */}
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="glass-surface flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2">
                     {/**
                      * 【2026-10-20 追加】**用户名不要外面的框**——
                      * 他原话："把名字放进一个框框里，实在是不好"。
@@ -620,11 +619,12 @@ function HomeContent() {
                          *     （`opacity 10%`、略微旋转、hover 时轻微放大）。
                          *   比原来那道"从下往上渐隐的色块"干净，也更有"一张小海报"的感觉。
                          */}
-                        <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+                        <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
                             <Link href="/batch">
                                 <Button variant="outline" className={quickCardClass}>
-                                    <Upload aria-hidden className={quickWatermarkClass} />
-                                    <Upload className={quickIconClass} />
+                                    <span className={`${quickIconTileClass} bg-mist-soft text-mist`}>
+                                        <Upload className="h-4 w-4" />
+                                    </span>
                                     <span className="relative truncate font-medium">{L("批量上传", "Bulk")}</span>
                                 </Button>
                             </Link>
@@ -646,21 +646,24 @@ function HomeContent() {
                                     }
                                 }}
                             >
-                                <Monitor aria-hidden className={quickWatermarkClass} />
-                                <Monitor className={quickIconClass} />
+                                <span className={`${quickIconTileClass} bg-lilac-soft text-lilac`}>
+                                    <Monitor className="h-4 w-4" />
+                                </span>
                                 <span className="relative truncate font-medium">{L("屏幕截图", "Shot")}</span>
                             </Button>
                             <Link href="/tags">
                                 <Button variant="outline" className={quickCardClass}>
-                                    <Tags aria-hidden className={quickWatermarkClass} />
-                                    <Tags className={quickIconClass} />
+                                    <span className={`${quickIconTileClass} bg-apricot-soft text-apricot`}>
+                                        <Tags className="h-4 w-4" />
+                                    </span>
                                     <span className="relative truncate font-medium">{L("标签管理", "Tags")}</span>
                                 </Button>
                             </Link>
                             <Link href="/scan">
                                 <Button variant="outline" className={quickCardClass}>
-                                    <QrCode aria-hidden className={quickWatermarkClass} />
-                                    <QrCode className={quickIconClass} />
+                                    <span className={`${quickIconTileClass} bg-sage-soft text-sage`}>
+                                        <QrCode className="h-4 w-4" />
+                                    </span>
                                     <span className="relative truncate font-medium">{L("扫二维码", "QR")}</span>
                                 </Button>
                             </Link>
@@ -684,18 +687,20 @@ function HomeContent() {
                             </div>
                             <Link
                                 href="/notebooks"
-                                className="group relative flex items-center justify-center gap-2 overflow-hidden rounded-xl border border-border/70 bg-card px-3 py-3 shadow-[0_1px_2px_rgba(72,58,42,0.04)] transition-all hover:-translate-y-px hover:border-brand/35 hover:bg-card sm:py-4 lg:gap-3 lg:py-5"
+                                className="glass-surface group relative flex items-center justify-center gap-2.5 rounded-2xl px-3 py-3 transition-transform duration-200 hover:-translate-y-0.5 sm:py-4 lg:gap-3 lg:py-5"
                             >
-                                <BookOpen aria-hidden className="pointer-events-none absolute -bottom-5 -right-4 h-24 w-24 rotate-12 text-foreground/[0.05] transition-transform duration-300 group-hover:scale-110 group-hover:text-brand/10" />
-                                <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-brand lg:h-5 lg:w-5" />
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mist-soft text-mist lg:h-10 lg:w-10">
+                                    <BookOpen className="h-[18px] w-[18px] lg:h-5 lg:w-5" />
+                                </span>
                                 <span className="text-sm font-medium lg:text-base">{L("查看题册", "Notebooks")}</span>
                             </Link>
                             <Link
                                 href="/insights/write"
-                                className="group relative flex items-center justify-center gap-2 overflow-hidden rounded-xl border border-border/70 bg-card px-3 py-3 shadow-[0_1px_2px_rgba(72,58,42,0.04)] transition-all hover:-translate-y-px hover:border-brand/35 hover:bg-card sm:py-4 lg:gap-3 lg:py-5"
+                                className="glass-surface group relative flex items-center justify-center gap-2.5 rounded-2xl px-3 py-3 transition-transform duration-200 hover:-translate-y-0.5 sm:py-4 lg:gap-3 lg:py-5"
                             >
-                                <Sprout aria-hidden className="pointer-events-none absolute -bottom-5 -right-4 h-24 w-24 rotate-12 text-foreground/[0.05] transition-transform duration-300 group-hover:scale-110 group-hover:text-sage/15" />
-                                <Sprout className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-sage lg:h-5 lg:w-5" />
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sage-soft text-sage lg:h-10 lg:w-10">
+                                    <Sprout className="h-[18px] w-[18px] lg:h-5 lg:w-5" />
+                                </span>
                                 <span className="text-sm font-medium lg:text-base">{L("日积月累", "Notes")}</span>
                             </Link>
                         </div>
@@ -710,42 +715,53 @@ function HomeContent() {
                          * 他说"不够醒目突出，想调整为天蓝色" ⇒ `sky-400`，
                          * 暗色主题配 `sky-600`（不然浅蓝在深底上发白发飘）。
                          */}
-                        <section className="rounded-2xl border border-border/60 bg-card/70 p-2.5 shadow-[0_1px_2px_rgba(72,58,42,0.03)] sm:p-3">
-                        <div className="mb-1 px-1.5 text-[11px] font-medium tracking-[0.14em] text-muted-foreground">
-                            {L("工具与资料", "Tools & notes")}
+                        <section className="glass-surface rounded-2xl p-2.5 sm:p-3">
+                        <div className="mb-1.5 flex items-center gap-2 px-1.5">
+                            <span className="flex items-center gap-1" aria-hidden="true">
+                                <span className="h-1.5 w-1.5 rounded-full bg-blush" />
+                                <span className="h-1.5 w-1.5 rounded-full bg-mist" />
+                                <span className="h-1.5 w-1.5 rounded-full bg-lilac" />
+                            </span>
+                            <span className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground">
+                                {L("工具与资料", "Tools & notes")}
+                            </span>
                         </div>
                         <div className="grid grid-cols-4 gap-0.5">
                             {[
-                                { zh: "复练纸库", en: "Review sheet", Icon: Layers, href: "/review-volumes?kind=review" },
-                                { zh: "模仿纸库", en: "Imitate sheet", Icon: Copy, href: "/review-volumes?kind=imitate" },
-                                { zh: "积累管理", en: "Notes · manage", Icon: NotebookPen, href: "/insights" },
-                                { zh: "积累打印", en: "Notes · print", Icon: Printer, href: withBack("/insights/print") },
-                                { zh: "回录分析", en: "Recover", Icon: ScanText, href: "/recover" },
-                                { zh: "举一反三", en: "Similar", Icon: Sparkles, href: "/scan?practice=1" },
-                                { zh: "当前任务", en: "Tasks", Icon: ListChecks, href: "/tasks" },
-                                { zh: "数据图表", en: "Charts", Icon: BarChart3, href: "/stats" },
-                                { zh: "AI对话", en: "AI chat", Icon: MessageSquare, href: null },
-                                { zh: "分析记忆", en: "Memory", Icon: Brain, href: null },
-                                { zh: "针对课程", en: "By course", Icon: GraduationCap, href: null },
-                                { zh: "知识图谱", en: "Knowledge graph", Icon: Network, href: "/kg" },
-                                { zh: "全部", en: "All", Icon: LayoutGrid, href: null },
-                            ].map(({ zh, en, Icon, href }) =>
+                                { zh: "复练纸库", en: "Review sheet", Icon: Layers, href: "/review-volumes?kind=review", tone: "bg-mist-soft text-mist" },
+                                { zh: "模仿纸库", en: "Imitate sheet", Icon: Copy, href: "/review-volumes?kind=imitate", tone: "bg-lilac-soft text-lilac" },
+                                { zh: "积累管理", en: "Notes · manage", Icon: NotebookPen, href: "/insights", tone: "bg-sage-soft text-sage" },
+                                { zh: "积累打印", en: "Notes · print", Icon: Printer, href: withBack("/insights/print"), tone: "bg-sage-soft text-sage" },
+                                { zh: "回录分析", en: "Recover", Icon: ScanText, href: "/recover", tone: "bg-blush-soft text-blush" },
+                                { zh: "举一反三", en: "Similar", Icon: Sparkles, href: "/scan?practice=1", tone: "bg-lilac-soft text-lilac" },
+                                { zh: "当前任务", en: "Tasks", Icon: ListChecks, href: "/tasks", tone: "bg-apricot-soft text-apricot" },
+                                { zh: "数据图表", en: "Charts", Icon: BarChart3, href: "/stats", tone: "bg-mist-soft text-mist" },
+                                { zh: "AI对话", en: "AI chat", Icon: MessageSquare, href: null, tone: "" },
+                                { zh: "分析记忆", en: "Memory", Icon: Brain, href: null, tone: "" },
+                                { zh: "针对课程", en: "By course", Icon: GraduationCap, href: null, tone: "" },
+                                { zh: "知识图谱", en: "Knowledge graph", Icon: Network, href: "/kg", tone: "bg-lilac-soft text-lilac" },
+                                { zh: "全部", en: "All", Icon: LayoutGrid, href: null, tone: "" },
+                            ].map(({ zh, en, Icon, href, tone }) =>
                                 href ? (
                                     <Link
                                         key={zh}
                                         href={href}
-                                        className="group flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-2.5 text-center text-foreground/80 transition-colors hover:bg-accent/70 hover:text-foreground sm:flex-row sm:gap-2 lg:gap-3 lg:py-3"
+                                        className="group flex flex-col items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-center text-foreground/85 transition-colors hover:bg-white/55 hover:text-foreground dark:hover:bg-white/[0.06] sm:flex-row sm:gap-2.5 lg:gap-3 lg:py-2.5"
                                     >
-                                        <Icon className="h-[18px] w-[18px] shrink-0 text-muted-foreground transition-colors group-hover:text-sage lg:h-5 lg:w-5" />
+                                        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${tone} transition-transform duration-200 group-hover:scale-105`}>
+                                            <Icon className="h-[15px] w-[15px]" />
+                                        </span>
                                         <span className="text-xs leading-tight sm:text-xs lg:text-sm">{L(zh, en)}</span>
                                     </Link>
                                 ) : (
                                     <div
                                         key={zh}
-                                        className="flex cursor-not-allowed flex-col items-center justify-center gap-1 rounded-xl px-1 py-2.5 text-center opacity-35 sm:flex-row sm:gap-2 lg:gap-3 lg:py-3"
+                                        className="flex cursor-not-allowed flex-col items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-center opacity-35 sm:flex-row sm:gap-2.5 lg:gap-3 lg:py-2.5"
                                         title={L("还没做", "Not built yet")}
                                     >
-                                        <Icon className="h-[18px] w-[18px] shrink-0 lg:h-5 lg:w-5" />
+                                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                                            <Icon className="h-[15px] w-[15px]" />
+                                        </span>
                                         <span className="text-xs leading-tight sm:text-xs lg:text-sm">{L(zh, en)}</span>
                                     </div>
                                 ),
