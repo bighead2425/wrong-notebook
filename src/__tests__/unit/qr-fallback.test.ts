@@ -41,4 +41,19 @@ describe("extractQuestionNoFromOcr", () => {
         // QQ 不在学科简拼里
         expect(extractQuestionNoFromOcr("QQ20261206001")).toBeNull();
     });
+
+    it("【2026-12-26】14 位新号校验通过仍认（原样返回 14 位）", () => {
+        expect(extractQuestionNoFromOcr("SX20261206001Y")).toBe("SX20261206001Y");
+    });
+
+    it("【2026-12-26】14 位校验位错误 ⇒ null（绝不截成 13 位旧号）", () => {
+        // SX20261206001 的合法校验位是 Y；Z 是错的，截前 13 位碰巧是一个合法旧号
+        expect(extractQuestionNoFromOcr("SX20261206001Z")).toBeNull();
+        // AI 把后面的年级字粘上来，拼成校验不过的 14 位：同样判认不出
+        expect(extractQuestionNoFromOcr("编号：SX20261206001Z 五年级")).toBeNull();
+    });
+
+    it("【2026-12-26】13 位旧号（无校验位）照旧接受", () => {
+        expect(extractQuestionNoFromOcr("SX20261206001")).toBe("SX20261206001");
+    });
 });
