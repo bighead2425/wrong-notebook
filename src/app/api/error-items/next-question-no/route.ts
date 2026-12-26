@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
 import { unauthorized } from "@/lib/api-errors";
@@ -8,9 +7,8 @@ import {
     subjectKeyToCode,
     subjectNameToCode,
     formatDateStamp,
-    formatQuestionNo,
-    startOfToday,
 } from "@/lib/question-no";
+import { allocateNextQuestionNo } from "@/lib/question-no-store";
 
 /**
  * GET /api/error-items/next-question-no?subjectKey=math&subjectName=数学
@@ -42,14 +40,8 @@ export async function GET(req: Request) {
 
     const dateStamp = formatDateStamp(new Date());
 
-    const todayCount = await prisma.errorItem.count({
-        where: {
-            userId: user.id,
-            createdAt: { gte: startOfToday() },
-        },
-    });
+    /** 【2026-12-26 修】按当天已有题号的最大流水 +1（不是“今日条数 +1”，否则硬删后会撞号/复用旧号） */
+    const { questionNo, serial } = await allocateNextQuestionNo(user.id, code, dateStamp);
 
-    const questionNo = formatQuestionNo(code, dateStamp, todayCount + 1);
-
-    return NextResponse.json({ questionNo, code, dateStamp, serial: todayCount + 1 });
+    return NextResponse.json({ questionNo, code, dateStamp, serial });
 }

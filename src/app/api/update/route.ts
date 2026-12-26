@@ -21,8 +21,9 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth-utils';
 import { getAppConfig } from '@/lib/config';
-import { unauthorized, internalError, badRequest } from '@/lib/api-errors';
+import { unauthorized, forbidden, internalError, badRequest } from '@/lib/api-errors';
 import { createLogger } from '@/lib/logger';
 
 const logger = createLogger('api:update');
@@ -96,6 +97,11 @@ export async function GET() {
 export async function POST() {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) return unauthorized('Authentication required');
+    /**
+     * 【2026-12-26 修】触发 watchtower 会重建生产容器（全家服务中断），
+     * 必须管理员才能触发；之前只判"登录了"，任何普通账号都能调。
+     */
+    if (!requireAdmin(session)) return forbidden('只有管理员能触发更新');
 
     const cfg = getAppConfig();
     const token = cfg.updater?.watchtowerToken?.trim();

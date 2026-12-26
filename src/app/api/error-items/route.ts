@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
 import { calculateGrade } from "@/lib/grade-calculator";
-import { unauthorized, internalError } from "@/lib/api-errors";
+import { unauthorized, internalError, conflict } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 import { pickRandomEmoji } from "@/lib/emoji-mark";
 /* 【2026-10-31】标签改成"按坐标解析"，不再按名字反查（见 lib/tag-resolve.ts） */
@@ -19,7 +19,8 @@ import {
     normalizeManageTypeSource,
     suggestManageType,
 } from "@/lib/manage-type";
-import { subjectKeyToCode, formatDateStamp, formatQuestionNo, startOfToday } from "@/lib/question-no";
+import { subjectKeyToCode, formatDateStamp } from "@/lib/question-no";
+import { allocateNextQuestionNo } from "@/lib/question-no-store";
 import { NEW_ITEM_ATTENTION } from "@/lib/attention-level";
 // 【2026-10-10】可选的"新建时直接挂到某道题下面"（他原稿："拍照新增一道题并关联到题 A"）
 import { rootOf, type LinkNode } from "@/lib/item-link";
@@ -260,14 +261,26 @@ export async function POST(req: Request) {
         if (!finalSource) {
             const code = subjectKeyToCode(subjectKey);
             const dateStamp = formatDateStamp(new Date());
-            const todayCount = await prisma.errorItem.count({
+            /** 【2026-12-26 修】按当天已有号的最大流水 +1（硬删后不会复用旧号/撞号） */
+            const { questionNo } = await allocateNextQuestionNo(user.id, code, dateStamp);
+            finalSource = questionNo;
+            logger.debug({ finalSource, code, dateStamp }, 'Auto-generated question number (source)');
+        } else {
+            /** 【2026-12-26 修】手动填的题号不能和已有题号/旧题号重复（否则扫码会撞到另一道题） */
+            const upperSource = finalSource.toUpperCase();
+            const duplicated = await prisma.errorItem.findFirst({
                 where: {
                     userId: user.id,
-                    createdAt: { gte: startOfToday() },
+                    OR: [
+                        { source: finalSource },
+                        { source: upperSource },
+                        { legacySource: finalSource },
+                        { legacySource: upperSource },
+                    ],
                 },
+                select: { id: true },
             });
-            finalSource = formatQuestionNo(code, dateStamp, todayCount + 1);
-            logger.debug({ finalSource, code, dateStamp, todayCount }, 'Auto-generated question number (source)');
+            if (duplicated) return conflict("这个题号已经存在，请换一个题号");
         }
 
         /**

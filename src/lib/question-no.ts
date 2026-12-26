@@ -140,6 +140,42 @@ export function formatQuestionNo(code: string, dateStamp: string, serial: number
 }
 
 /**
+ * 【2026-12-26 修】从**已存在的题号**里算出当天下一笔流水（而不是用「今天建了几条 + 1」）。
+ *
+ * 为什么要改：条数法在硬删/清空后会倒退并复用旧号（今天建 001~005，硬删 004 后
+ * 下一题又生成 005；清空后再建 001），旧纸上印的同一题号会扫到新题。
+ * 这里改为扫描当天同前缀的已有号（13 位旧号、14 位新号都认，命中 legacySource 也算），
+ * 取最大流水 + 1。调用方负责把「已有 source / legacySource」都传进来。
+ */
+export function nextDailySerialFromExisting(
+    existingNumbers: readonly (string | null | undefined)[],
+    code: string,
+    dateStamp: string,
+): number {
+    const prefix = `${code.toUpperCase()}${dateStamp}`;
+    let maxSerial = 0;
+    for (const raw of existingNumbers) {
+        const s = (raw ?? "").trim().toUpperCase();
+        if (!s.startsWith(prefix)) continue;
+        const rest = s.slice(prefix.length);
+        // 流水固定 3 位；13 位旧号到这里就是末尾，14 位新号后面还跟着 1 位校验字符
+        if (!/^\d{3}/.test(rest)) continue;
+        const serial = Number(rest.slice(0, 3));
+        if (Number.isFinite(serial) && serial > maxSerial) maxSerial = serial;
+    }
+    return maxSerial + 1;
+}
+
+/** 由已有题号算出下一个完整题号（14 位） */
+export function nextQuestionNoFromExisting(
+    existingNumbers: readonly (string | null | undefined)[],
+    code: string,
+    dateStamp: string,
+): string {
+    return formatQuestionNo(code.toUpperCase(), dateStamp, nextDailySerialFromExisting(existingNumbers, code, dateStamp));
+}
+
+/**
  * 计算某用户“今天 00:00”的 Date 对象（用于按天统计流水）。
  */
 export function startOfToday(now: Date = new Date()): Date {
