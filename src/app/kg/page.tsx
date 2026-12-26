@@ -11,6 +11,8 @@ import {
 import { KgFilters } from "@/components/kg/quick-filters";
 import { KgGraph } from "@/components/kg/graph";
 import { ChapterSelect } from "@/components/kg/chapter-select";
+import { formatIsoDate } from "@/lib/date-format";
+import { PRACTICE_SUMMARY_N, summarizePracticeAttempts } from "@/lib/kg/practice-summary";
 
 /**
  * 【2026-12-03】知识图谱浏览（P1 第一屏）
@@ -295,9 +297,23 @@ export default async function KgPage({
           }))
         : [];
     const standardIds = (parseJson<Array<{ id: string }>>(selected?.standards || null) || []).map((s) => s.id);
-    const standards = standardIds.length
-        ? await prisma.kgStandard.findMany({ where: { id: { in: standardIds } } })
-        : [];
+    /**
+     * T3 · 最近练一练（只读聚合）：只对当前选中的 1 个知识点查最近 practice 流水，
+     * 与课标查询并行；口径（只看 practice、按次、最近 10 条、30 天只标「较早」）
+     * 全部在纯函数 `summarizePracticeAttempts` 里，页面只负责展示。
+     */
+    const [standards, recentPractice] = await Promise.all([
+        standardIds.length ? prisma.kgStandard.findMany({ where: { id: { in: standardIds } } }) : Promise.resolve([]),
+        selected
+            ? prisma.kgAttempt.findMany({
+                  where: { topicId: selected.id, source: "practice" },
+                  orderBy: { createdAt: "desc" },
+                  take: PRACTICE_SUMMARY_N,
+                  select: { verdict: true, createdAt: true },
+              })
+            : Promise.resolve([]),
+    ]);
+    const practiceSummary = summarizePracticeAttempts(recentPractice);
 
     const link = (patch: Record<string, string | number>) => {
         /* 带 edition：否则从北师大视图点任意链接都会掉回人教版（2026-12-04 报的 bug） */
@@ -629,6 +645,47 @@ export default async function KgPage({
                                 {selected.description && (
                                     <p className="mt-4 text-sm leading-6 text-foreground/85">{selected.description}</p>
                                 )}
+
+                                {/* T3 · 最近练一练：只陈述事实（次数/对错/最近时间），样本少先提示，无数据不给 0/百分比 */}
+                                <section className="mt-4 rounded-xl border border-border/60 bg-background/40 px-3.5 py-3">
+                                    <div className="flex items-baseline justify-between gap-2">
+                                        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground">
+                                            最近练一练
+                                        </h3>
+                                        {practiceSummary.lastAt && (
+                                            <span className="text-[11px] text-muted-foreground">
+                                                最近一次 {formatIsoDate(practiceSummary.lastAt)}
+                                                {practiceSummary.stale ? "（较早）" : ""}
+                                            </span>
+                                        )}
+                                    </div>
+                                    {practiceSummary.total === 0 ? (
+                                        <p className="mt-1.5 text-xs text-muted-foreground">还没练过这个知识点</p>
+                                    ) : (
+                                        <>
+                                            <p className="mt-1.5 text-sm text-foreground/90">
+                                                最近{" "}
+                                                <span className="font-semibold tabular-nums">
+                                                    {practiceSummary.total}
+                                                </span>{" "}
+                                                次：对{" "}
+                                                <span className="font-semibold tabular-nums text-foreground">
+                                                    {practiceSummary.correct}
+                                                </span>{" "}
+                                                次，错{" "}
+                                                <span className="font-semibold tabular-nums text-foreground">
+                                                    {practiceSummary.wrong}
+                                                </span>{" "}
+                                                次
+                                            </p>
+                                            {practiceSummary.smallSample && (
+                                                <p className="mt-1 text-[11px] text-muted-foreground">
+                                                    记录还少，先只看事实
+                                                </p>
+                                            )}
+                                        </>
+                                    )}
+                                </section>
 
                                 {(() => {
                                     const criteria = parseJson<string[]>(selected.masteryCriteria) || [];
