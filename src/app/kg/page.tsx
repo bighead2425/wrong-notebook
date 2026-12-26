@@ -2,6 +2,12 @@ import Link from "next/link";
 import { Check, House } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { KG_SUBJECTS, gradeLabel, kgTypeLabel } from "@/lib/kg/labels";
+import {
+    buildChapterOptions,
+    chapterKeyOf,
+    resolveEditionView,
+    termLabelOf,
+} from "@/lib/kg/edition-view";
 import { KgFilters } from "@/components/kg/quick-filters";
 import { KgGraph } from "@/components/kg/graph";
 import { ChapterSelect } from "@/components/kg/chapter-select";
@@ -160,17 +166,14 @@ export default async function KgPage({
               });
     const entryByTopic = new Map(editionEntries.map((e) => [e.topicId, e]));
     const entryIdSet = new Set(entryTopicIds);
-    /** 册别：映射条目的 term 是「上/下」（下册仍是旧版目录，单元用汉字序号） */
-    const termLabelOf = (term: string | null | undefined) => (term === "上" ? "上册" : term === "下" ? "下册" : "");
+    /** 册别：映射条目的 term 是「上/下」（下册仍是旧版目录，单元用汉字序号）—— 见 lib/kg/edition-view.ts */
     const visibleTopics: TopicRow[] = edition === "renjiao" ? topics : editionTopics;
     /** 人教版同年级里没落到当前版本的知识点 */
     const unmappedCount = edition === "renjiao" ? 0 : topics.filter((t) => !entryIdSet.has(t.id)).length;
     const groupKey = (t: TopicRow) => {
         if (edition === "renjiao") return t.chapter || "未归档";
         const en = entryByTopic.get(t.id);
-        const unit = en?.unit || "未归档";
-        const term = termLabelOf(en?.term);
-        return term ? `${term} · ${unit}` : unit;
+        return chapterKeyOf(en?.term, en?.unit);
     };
 
     const ids = visibleTopics.map((t) => t.id);
@@ -196,36 +199,13 @@ export default async function KgPage({
     }
     const chapterKeys = [...chapters.keys()];
     /* 【2026-12-22】版本视图按「册（上册在前）→ 单元号」排序；下册旧教材用「一 分数加减法」
-       这种汉字序号，也要认（原来只认「第X单元」，下册整批排成乱序）。 */
-    const CN_NUM: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
-    const unitMeta = new Map<string, { termRank: number; num: number }>();
-    for (const e of editionEntries) {
-        const unit = e.unit || "未归档";
-        const term = termLabelOf(e.term);
-        const key = term ? `${term} · ${unit}` : unit;
-        if (!unitMeta.has(key)) {
-            const m = /第([一二三四五六七八九十]+|\d+)单元/.exec(unit) || /^([一二三四五六七八九十]+)[\s、.．]/.exec(unit);
-            let num = 99;
-            if (m) {
-                const cn = CN_NUM[m[1]];
-                const dg = Number(m[1]);
-                num = cn ?? (Number.isFinite(dg) ? dg : 99);
-            }
-            unitMeta.set(key, { termRank: e.term === "上" ? 0 : e.term === "下" ? 1 : 2, num });
-        }
-    }
-    const displayChapterKeys =
-        edition === "renjiao"
-            ? chapterKeys
-            : [...chapterKeys].sort((a, b) => {
-                  const A = unitMeta.get(a);
-                  const B = unitMeta.get(b);
-                  return (
-                      (A?.termRank ?? 9) - (B?.termRank ?? 9) ||
-                      (A?.num ?? 99) - (B?.num ?? 99) ||
-                      a.localeCompare(b, "zh")
-                  );
-              });
+       这种汉字序号，也要认（原来只认「第X单元」，下册整批排成乱序）。
+       【2026-12-26】排序/展示/分组逻辑抽到 lib/kg/edition-view.ts（纯函数 + 单测），行为不变。 */
+    const { displayChapterKeys, unitMeta, chapterDisplay, chapterSections } = resolveEditionView({
+        edition,
+        chapterKeys,
+        editionEntries,
+    });
     /** 按展示顺序铺平，供「全部知识点」视图使用（顺序与左侧目录一致） */
     const orderedTopics = displayChapterKeys.flatMap((k) => chapters.get(k) || []);
     /**
@@ -375,40 +355,14 @@ export default async function KgPage({
      * 原来左栏每行都从「五年级上册 第X单元」或「上册 · 第X单元」开头，已选过年/册还重复十几遍。
      * · 人教 chapter：「五年级上册 第6单元 多边形的面积」
      * · 版本视图 key：「上册 · 第五单元 小数的再认识和加减法」
+     * 【2026-12-26】chapterDisplay / chapterSections 改由 lib/kg/edition-view.ts 计算（见上方 resolveEditionView）。
      */
-    const chapterDisplay = new Map<string, { section: string; label: string }>();
-    for (const k of displayChapterKeys) {
-        if (edition === "renjiao") {
-            const m = /^(.*?[上下]册)\s+(.*)$/.exec(k);
-            chapterDisplay.set(k, m ? { section: m[1], label: m[2] } : { section: "", label: k });
-        } else {
-            const m = /^(上册|下册) · (.*)$/.exec(k);
-            chapterDisplay.set(k, m ? { section: m[1], label: m[2] } : { section: "", label: k });
-        }
-    }
-    const chapterSections: Array<{ title: string; keys: string[] }> = [];
-    for (const k of displayChapterKeys) {
-        const section = chapterDisplay.get(k)?.section || "";
-        const last = chapterSections[chapterSections.length - 1];
-        if (last && last.title === section) last.keys.push(k);
-        else chapterSections.push({ title: section, keys: [k] });
-    }
     const currentDisplay =
         currentChapter === ALL
             ? { section: "", label: "全部知识点" }
             : chapterDisplay.get(currentChapter) || { section: "", label: currentChapter };
     /** 手机章节下拉：带上册别，免得上下册混在一列分不清 */
-    const chapterOptions = [
-        { key: ALL, label: "全部知识点", count: visibleTopics.length },
-        ...displayChapterKeys.map((c) => {
-            const d = chapterDisplay.get(c);
-            return {
-                key: c,
-                label: d?.section ? `${d.section} · ${d.label}` : d?.label || c,
-                count: chapters.get(c)?.length || 0,
-            };
-        }),
-    ];
+    const chapterOptions = buildChapterOptions(displayChapterKeys, chapterDisplay, chapters, visibleTopics.length);
     const selectedTerm = selected
         ? edition === "renjiao"
             ? selected.semester === "上"
