@@ -56,8 +56,11 @@ import { useEffect, type CSSProperties } from "react";
 
 const BG_ATTR = "bg";
 
-/** 星点色：单一暖白 —— 彩色菱形是"贴纸感"的来源，已去掉。 */
+/** 星点色：主色暖白 + 少量淡蓝/淡紫/淡粉（视觉 2.1 夜空更丰富，仍保持低饱和） */
 const STAR_INK = "#F2EDE2";
+const STAR_BLUE = "#CFE0FF";
+const STAR_LILAC = "#E3D6FF";
+const STAR_PINK = "#FFD8E6";
 
 /**
  * 【2026-11-20 第 8 轮】树影素材：空空参考图 → 亮度差提取 → 透明 PNG（608×975），
@@ -90,27 +93,35 @@ interface HeroStar {
     /** 半径（px），基准值；实际尺寸再乘 `--star-scale` */
     s: number;
     o?: number;
+    /** 视觉 2.1：可选色温（默认暖白） */
+    color?: string;
 }
 
 const HERO_STARS: HeroStar[] = [
     { x: 12, y: 16, s: 1.1, o: 0.9 },
-    { x: 26, y: 30, s: 0.8 },
+    { x: 26, y: 30, s: 0.8, o: 0.78, color: STAR_BLUE },
     { x: 8, y: 44, s: 0.9 },
     { x: 33, y: 52, s: 1.2, o: 0.95 },
-    { x: 19, y: 22, s: 0.8 },
+    { x: 19, y: 22, s: 0.8, o: 0.72, color: STAR_PINK },
     { x: 44, y: 18, s: 0.7 },
-    { x: 38, y: 40, s: 1.0 },
+    { x: 38, y: 40, s: 1.0, o: 0.88, color: STAR_LILAC },
     { x: 56, y: 36, s: 0.8 },
     { x: 62, y: 56, s: 1.2, o: 0.95 },
-    { x: 48, y: 48, s: 0.7 },
-    { x: 72, y: 26, s: 0.9 },
-    { x: 10, y: 34, s: 0.6 },
-    { x: 30, y: 8, s: 1.0 },
+    { x: 48, y: 48, s: 0.7, o: 0.76 },
+    { x: 72, y: 26, s: 0.9, o: 0.86, color: STAR_BLUE },
+    { x: 10, y: 34, s: 0.6, o: 0.7 },
+    { x: 30, y: 8, s: 1.0, o: 0.9, color: STAR_LILAC },
     { x: 66, y: 14, s: 0.7 },
-    { x: 52, y: 28, s: 0.8 },
+    { x: 52, y: 28, s: 0.8, o: 0.8 },
     { x: 86, y: 46, s: 1.0, o: 0.9 },
-    { x: 78, y: 34, s: 0.6 },
+    { x: 78, y: 34, s: 0.6, o: 0.74, color: STAR_PINK },
     { x: 4, y: 26, s: 0.7 },
+    { x: 17, y: 62, s: 0.7, o: 0.72, color: STAR_BLUE },
+    { x: 41, y: 68, s: 0.6, o: 0.68 },
+    { x: 58, y: 12, s: 0.8, o: 0.82, color: STAR_LILAC },
+    { x: 92, y: 22, s: 0.7, o: 0.76, color: STAR_PINK },
+    { x: 70, y: 66, s: 0.7, o: 0.7 },
+    { x: 23, y: 44, s: 0.6, o: 0.66, color: STAR_BLUE },
 ];
 
 /** 树影大小五档 */
@@ -271,6 +282,23 @@ export function BackgroundScene() {
         return () => document.removeEventListener("visibilitychange", sync);
     }, []);
 
+    /**
+     * 【2026-12-27 视觉 2.1】浅色树影上的柔光位置跟着本地时间走：
+     * 上午偏左、正午居中、傍晚偏右（--sun-x 在 -6vw ~ +6vw），每 5 分钟刷新一次。
+     * 只改一个 CSS 变量的平移，不触发布局/重绘。
+     */
+    useEffect(() => {
+        const applySun = () => {
+            const d = new Date();
+            const h = d.getHours() + d.getMinutes() / 60;
+            const x = ((h - 12) / 12) * 6;
+            document.documentElement.style.setProperty("--sun-x", `${x.toFixed(2)}vw`);
+        };
+        applySun();
+        const timer = setInterval(applySun, 5 * 60 * 1000);
+        return () => clearInterval(timer);
+    }, []);
+
     /* 三块碎片在"背景层"和"压卡片层"各画一遍：同一套位置与摆动，视觉上完全重合 */
     const pieces = TREE_PIECES.map((p) => (
         <img
@@ -302,6 +330,8 @@ export function BackgroundScene() {
                     <div className="tree-photo">{pieces}</div>
                     {/* 参考图底部那道横向柔影：像虚焦的桌面边缘 */}
                     <div className="bg-horizon" />
+                    {/* 【2026-12-27】随时间左右缓移的暖色柔光（上午偏左/傍晚偏右） */}
+                    <div className="bg-sun-light" />
                 </div>
 
                 <div className="bg-grain" />
@@ -309,53 +339,126 @@ export function BackgroundScene() {
                 <div className="bg-stars-wrap">
                     <div className="bg-stars bg-stars-a" />
                     <div className="bg-stars bg-stars-b" />
+                    <div className="bg-stars bg-stars-c" />
                 </div>
 
-                {/* 主角星：暖白小点，靠大小与明暗出层次，常亮不闪烁 */}
+                {/* 主角星：暖白为主、混少量淡蓝/淡紫/淡粉；各自独立微闪 */}
                 <div className="bg-hero-stars">
-                    {HERO_STARS.map((st, i) => (
-                        <span
-                            key={i}
-                            className="hero-star"
-                            style={{
-                                left: `${st.x}%`,
-                                top: `${st.y}%`,
-                                width: `calc(${st.s * 2}px * var(--star-scale))`,
-                                height: `calc(${st.s * 2}px * var(--star-scale))`,
-                                background: STAR_INK,
-                                borderRadius: "50%",
-                                opacity: st.o ?? 0.82,
-                            }}
-                        />
-                    ))}
+                    {HERO_STARS.map((st, i) => {
+                        const color = st.color ?? STAR_INK;
+                        const base = st.o ?? 0.82;
+                        const style = {
+                            left: `${st.x}%`,
+                            top: `${st.y}%`,
+                            width: `calc(${st.s * 2}px * var(--star-scale))`,
+                            height: `calc(${st.s * 2}px * var(--star-scale))`,
+                            background: color,
+                            borderRadius: "50%",
+                            opacity: base,
+                            boxShadow: st.s >= 1 ? `0 0 ${Math.round(st.s * 5)}px ${color}` : undefined,
+                            "--tw-min": String(Math.max(0.18, base * 0.4)),
+                            "--tw-max": String(Math.min(1, base * 1.08)),
+                            "--tw-dur": `${(4.2 + ((i * 1.7) % 5)).toFixed(1)}s`,
+                            "--tw-delay": `-${((i * 1.37) % 7).toFixed(2)}s`,
+                        } as CSSProperties;
+                        return <span key={i} className="hero-star" style={style} />;
+                    })}
+                </div>
+
+                {/* 偶发流星（只在大屏/深色下出现；减少动态效果时隐藏） */}
+                <div className="bg-shooting-stars">
+                    <span className="shooting-star shooting-star-1" />
+                    <span className="shooting-star shooting-star-2" />
                 </div>
 
                 {/*
-                 * 弯月：**缺口朝左**（蛾眉月，傍晚西方天空真实可见的朝向）。
-                 * 三层：月晕 → 月牙本体（遮罩挖出）→ 球面明暗。
+                 * 满月（视觉 2.2）：不再用"遮罩挖月牙"的简笔画做法，改为球体明暗 + 月海 + 环形山：
+                 * 外层柔光月晕 → 满月圆盘 → 月海（模糊的暗斑）→ 环形山与第谷辐射纹 →
+                 * 球面受光（左上高光、右下暗缘，立体感）。全部静态渐变/滤镜，只绘制一次。
+                 * 颜色仍由 `--moon-color` 控制（皎白 → 血月）。
                  */}
                 <div className="bg-moon">
                     <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                         <defs>
-                            <radialGradient id="bg-moon-halo">
-                                <stop offset="0%" stopColor="var(--moon-color)" stopOpacity="0.26" />
-                                <stop offset="34%" stopColor="var(--moon-color)" stopOpacity="0.1" />
-                                <stop offset="62%" stopColor="var(--moon-color)" stopOpacity="0.035" />
+                            <radialGradient id="bg-moon-halo" cx="50%" cy="50%" r="50%">
+                                <stop offset="0%" stopColor="var(--moon-color)" stopOpacity="0.5" />
+                                <stop offset="46%" stopColor="var(--moon-color)" stopOpacity="0.34" />
+                                <stop offset="60%" stopColor="var(--moon-color)" stopOpacity="0.2" />
+                                <stop offset="72%" stopColor="var(--moon-color)" stopOpacity="0.08" />
+                                <stop offset="86%" stopColor="var(--moon-color)" stopOpacity="0.02" />
                                 <stop offset="100%" stopColor="var(--moon-color)" stopOpacity="0" />
                             </radialGradient>
-                            <linearGradient id="bg-moon-sheen" x1="0.15" y1="0.08" x2="0.9" y2="0.95">
-                                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.5" />
-                                <stop offset="42%" stopColor="#ffffff" stopOpacity="0.1" />
-                                <stop offset="100%" stopColor="#000000" stopOpacity="0.24" />
-                            </linearGradient>
-                            <mask id="bg-moon-crescent">
-                                <circle cx="50" cy="50" r="30" fill="#ffffff" />
-                                <circle cx="37" cy="50" r="29" fill="#000000" />
-                            </mask>
+                            <radialGradient id="bg-moon-limb" cx="0.4" cy="0.36" r="0.74">
+                                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.34" />
+                                <stop offset="30%" stopColor="#ffffff" stopOpacity="0.1" />
+                                <stop offset="56%" stopColor="#ffffff" stopOpacity="0" />
+                                <stop offset="74%" stopColor="#1a1526" stopOpacity="0.1" />
+                                <stop offset="90%" stopColor="#151020" stopOpacity="0.3" />
+                                <stop offset="100%" stopColor="#100c1a" stopOpacity="0.52" />
+                            </radialGradient>
+                            <filter id="bg-moon-soft" x="-30%" y="-30%" width="160%" height="160%">
+                                <feGaussianBlur stdDeviation="1.3" />
+                            </filter>
+                            <filter id="bg-moon-ray" x="-30%" y="-30%" width="160%" height="160%">
+                                <feGaussianBlur stdDeviation="0.45" />
+                            </filter>
+                            <clipPath id="bg-moon-clip">
+                                <circle cx="50" cy="50" r="28" />
+                            </clipPath>
                         </defs>
                         <circle cx="50" cy="50" r="50" fill="url(#bg-moon-halo)" />
-                        <circle cx="50" cy="50" r="30" fill="var(--moon-color)" mask="url(#bg-moon-crescent)" />
-                        <circle cx="50" cy="50" r="30" fill="url(#bg-moon-sheen)" mask="url(#bg-moon-crescent)" />
+                        <g clipPath="url(#bg-moon-clip)">
+                            <circle cx="50" cy="50" r="28" fill="var(--moon-color)" />
+                            {/* 月海：风暴洋/雨海/澄海/静海/危海/丰富海/云海/湿海/酒海等暗斑 */}
+                            <g fill="#6b5b53" opacity="0.5" filter="url(#bg-moon-soft)">
+                                <ellipse cx="35.5" cy="46" rx="6.8" ry="13" transform="rotate(-18 35.5 46)" opacity="0.75" />
+                                <ellipse cx="42" cy="40" rx="7.2" ry="6.4" opacity="0.9" />
+                                <ellipse cx="55" cy="41.5" rx="5" ry="4.8" opacity="0.85" />
+                                <ellipse cx="59" cy="48" rx="4.6" ry="4" opacity="0.8" />
+                                <ellipse cx="67.5" cy="44.5" rx="2.1" ry="2.9" opacity="0.9" />
+                                <ellipse cx="61.5" cy="56.5" rx="3.2" ry="3.8" transform="rotate(20 61.5 56.5)" opacity="0.75" />
+                                <ellipse cx="56.5" cy="60.2" rx="1.8" ry="1.7" opacity="0.7" />
+                                <ellipse cx="49.5" cy="59" rx="3.4" ry="3" opacity="0.75" />
+                                <ellipse cx="41" cy="59.5" rx="2.7" ry="2.6" opacity="0.7" />
+                                <ellipse cx="44.5" cy="52.5" rx="2.2" ry="1.8" opacity="0.6" />
+                                <ellipse cx="50.5" cy="46.5" rx="2" ry="2.4" opacity="0.55" />
+                            </g>
+                            {/* 环形山暗点 */}
+                            <g fill="#3d2f2a" opacity="0.22">
+                                <circle cx="57" cy="37" r="0.8" />
+                                <circle cx="63" cy="46" r="0.6" />
+                                <circle cx="46" cy="44" r="0.7" />
+                                <circle cx="38" cy="56" r="0.6" />
+                                <circle cx="53" cy="52" r="0.5" />
+                                <circle cx="44" cy="34" r="0.6" />
+                                <circle cx="59" cy="39.5" r="0.5" />
+                            </g>
+                            {/* 第谷/哥白尼辐射纹与亮斑（淡淡的） */}
+                            <g filter="url(#bg-moon-ray)" stroke="#ffffff" strokeLinecap="round" fill="none">
+                                <g opacity="0.3" strokeWidth="0.55">
+                                    <path d="M49 66.5 L43.5 55" />
+                                    <path d="M49 66.5 L53.5 53.5" />
+                                    <path d="M49 66.5 L58.5 65" />
+                                    <path d="M49 66.5 L41 71.5" />
+                                    <path d="M49 66.5 L50.5 75" />
+                                </g>
+                                <g opacity="0.22" strokeWidth="0.45">
+                                    <path d="M41.5 51.5 L37 46" />
+                                    <path d="M41.5 51.5 L46 47.5" />
+                                    <path d="M41.5 51.5 L36.5 55.5" />
+                                </g>
+                            </g>
+                            <g fill="#ffffff">
+                                <circle cx="49" cy="66.5" r="1.1" opacity="0.6" />
+                                <circle cx="41.5" cy="51.5" r="0.9" opacity="0.5" />
+                                <circle cx="33.5" cy="50.5" r="0.6" opacity="0.38" />
+                                <circle cx="33" cy="42" r="0.6" opacity="0.42" />
+                                <circle cx="45" cy="31" r="0.45" opacity="0.25" />
+                            </g>
+                            {/* 球面受光：左上高光 → 右下暗缘 */}
+                            <circle cx="50" cy="50" r="28" fill="url(#bg-moon-limb)" />
+                        </g>
+                        <circle cx="50" cy="50" r="27.7" fill="none" stroke="#ffffff" strokeOpacity="0.12" strokeWidth="0.7" />
                     </svg>
                 </div>
             </div>

@@ -22,8 +22,23 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-subtle-foreground: var(--subtle-foreground);
-  --font-sans: var(--font-geist-sans);
+  /* 【2026-12-27 视觉 2.0】中文优先的黑体栈；不依赖在线字体，手机/Pad/电子书/Windows 都有可用回退 */
+  --font-sans: var(--font-geist-sans), "MiSans", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  /* 纸感衬线：只给大标题/品牌字用（系统没有宋体时回退到系统默认衬线） */
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
   --font-mono: var(--font-geist-mono);
+  --color-sage: var(--sage);
+  --color-sage-foreground: var(--sage-foreground);
+  --color-sage-soft: var(--sage-soft);
+  /* 【2026-12-27 视觉 2.1】柔彩功能色：粉（主操作/录入）、雾蓝（练习/题册）、鸢尾紫（知识/思考）、灰绿（积累）、杏橙（工具/任务） */
+  --color-blush: var(--blush);
+  --color-blush-soft: var(--blush-soft);
+  --color-mist: var(--mist);
+  --color-mist-soft: var(--mist-soft);
+  --color-lilac: var(--lilac);
+  --color-lilac-soft: var(--lilac-soft);
+  --color-apricot: var(--apricot);
+  --color-apricot-soft: var(--apricot-soft);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -65,48 +80,97 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  /* 【2026-11-16】底色从纯白改成暖象牙：原来 background 和 card 都是 1 0 0，
-     页面和卡片一个色，只能靠边框区分 —— 这就是"看着平"的根源。
-     暖调取自纸的颜色，和"错题本"本身的气质一致。 */
-  --background: oklch(0.975 0.007 85);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  /* 品牌橙：白字对比度 ≈5.2:1，够按钮用 */
-  --brand: oklch(0.58 0.17 45);
-  --brand-foreground: oklch(0.99 0 0);
-  --brand-soft: oklch(0.955 0.035 55);
-  --secondary: oklch(0.945 0.006 85);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.945 0.006 85);
-  /* 次要文字加深一档：原值在暖底上偏浅，长列表看着吃力 */
-  --muted-foreground: oklch(0.52 0 0);
-  --accent: oklch(0.945 0.006 85);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.926 0.005 85);
-  --input: oklch(0.926 0.005 85);
-  --ring: oklch(0.708 0 0);
+  --radius: 0.75rem;
+  /* 【2026-12-27 视觉 2.0】「温润纸感」：
+     · 纸底更暖一点、卡片是暖白而不是刺眼纯白；
+     · 正文从纯中性黑改成暖墨色（长看不硬）；
+     · 品牌橙降饱和成赭橙，另加一个沉静的墨绿作辅助色（链接/安静选中/工具图标）；
+     · 边界与次要文字统一带一点暖色相，避免"冷灰贴在暖底上"的脏感。 */
+  /* 老浏览器（旧 WebView / 部分电子书）不认 oklch 时，先声明的 hex 兜底生效 */
+  --background: #F7F2E8;
+  --foreground: #2E2925;
+  --card: #FFFDF8;
+  --card-foreground: #2E2925;
+  --popover: #FFFDF8;
+  --popover-foreground: #2E2925;
+  --primary: #3E3630;
+  --primary-foreground: #FBF7EE;
+  /* 主色：豆沙玫瑰（孩子喜欢的浅粉做浅底、深玫瑰做字）；比赭橙更柔和、更有纸本感 */
+  --brand: #B05672;
+  --brand-foreground: #FFF8FA;
+  --brand-soft: #F8E3EA;
+  --blush: #B05672;
+  --blush-soft: #F8E3EA;
+  --mist: #4E73A3;
+  --mist-soft: #E4EDF8;
+  --lilac: #745CB0;
+  --lilac-soft: #EEE8F8;
+  --sage: #4F7C65;
+  --sage-foreground: #FAFCF9;
+  --sage-soft: #E6F1EA;
+  --apricot: #B57645;
+  --apricot-soft: #F8ECDD;
+  --secondary: #F1EBE1;
+  --secondary-foreground: #3D3630;
+  --muted: #F1EBE1;
+  --muted-foreground: #756B61;
+  --accent: #F1EBE1;
+  --accent-foreground: #3D3630;
+  --destructive: #B34A3D;
+  --border: #E5DCD0;
+  --input: #E5DCD0;
+  --ring: #B9A9AE;
+  --subtle-foreground: #9A9087;
+  --background: oklch(0.972 0.012 84);
+  --foreground: oklch(0.235 0.018 65);
+  --card: oklch(0.995 0.004 85);
+  --card-foreground: oklch(0.235 0.018 65);
+  --popover: oklch(0.995 0.004 85);
+  --popover-foreground: oklch(0.235 0.018 65);
+  --primary: oklch(0.30 0.018 62);
+  --primary-foreground: oklch(0.985 0.008 85);
+  /* 品牌豆沙玫瑰（粉调）：暖白字对比度约 4.9:1 */
+  --brand: oklch(0.55 0.115 0);
+  --brand-foreground: oklch(0.99 0.006 0);
+  --brand-soft: oklch(0.945 0.032 0);
+  /* 柔彩功能色：粉/雾蓝/鸢尾紫/灰绿/杏橙 —— 同等明度与彩度，放在一起不打架 */
+  --blush: oklch(0.55 0.115 0);
+  --blush-soft: oklch(0.945 0.032 0);
+  --mist: oklch(0.53 0.085 250);
+  --mist-soft: oklch(0.94 0.024 245);
+  --lilac: oklch(0.54 0.105 295);
+  --lilac-soft: oklch(0.94 0.028 295);
+  --sage: oklch(0.52 0.06 160);
+  --sage-foreground: oklch(0.99 0.006 85);
+  --sage-soft: oklch(0.94 0.022 160);
+  --apricot: oklch(0.59 0.09 62);
+  --apricot-soft: oklch(0.945 0.028 70);
+  --secondary: oklch(0.945 0.012 84);
+  --secondary-foreground: oklch(0.29 0.02 65);
+  --muted: oklch(0.942 0.012 84);
+  /* 次要文字：在暖底上保持足够可读（比旧值略深） */
+  --muted-foreground: oklch(0.50 0.018 70);
+  --accent: oklch(0.945 0.012 84);
+  --accent-foreground: oklch(0.29 0.02 65);
+  --destructive: oklch(0.56 0.19 27);
+  --border: oklch(0.905 0.013 80);
+  --input: oklch(0.905 0.013 80);
+  --ring: oklch(0.76 0.025 0);
   /* 第三级文字：比 muted-foreground 更弱，只用于时间戳/编号这类"扫一眼就够"的信息 */
-  --subtle-foreground: oklch(0.68 0 0);
+  --subtle-foreground: oklch(0.655 0.014 75);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.983 0.006 85);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.945 0.006 85);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.926 0.005 85);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.98 0.008 84);
+  --sidebar-foreground: oklch(0.235 0.018 65);
+  --sidebar-primary: oklch(0.27 0.02 62);
+  --sidebar-primary-foreground: oklch(0.985 0.008 85);
+  --sidebar-accent: oklch(0.945 0.012 84);
+  --sidebar-accent-foreground: oklch(0.29 0.02 65);
+  --sidebar-border: oklch(0.905 0.013 80);
+  --sidebar-ring: oklch(0.72 0.02 65);
 }
 
 /**
@@ -119,15 +183,15 @@
  * 切换靠 `<html data-paper="...">`，由客户端的 PaperThemeApplier 设置。
  */
 [data-paper="ivory"] {
-  --background: oklch(0.975 0.007 85);
-  --muted: oklch(0.945 0.006 85);
-  --secondary: oklch(0.945 0.006 85);
-  --accent: oklch(0.945 0.006 85);
-  --border: oklch(0.926 0.005 85);
-  --input: oklch(0.926 0.005 85);
-  --sidebar: oklch(0.983 0.006 85);
-  --sidebar-accent: oklch(0.945 0.006 85);
-  --sidebar-border: oklch(0.926 0.005 85);
+  --background: oklch(0.972 0.012 84);
+  --muted: oklch(0.942 0.012 84);
+  --secondary: oklch(0.945 0.012 84);
+  --accent: oklch(0.945 0.012 84);
+  --border: oklch(0.905 0.013 80);
+  --input: oklch(0.905 0.013 80);
+  --sidebar: oklch(0.98 0.008 84);
+  --sidebar-accent: oklch(0.945 0.012 84);
+  --sidebar-border: oklch(0.905 0.013 80);
 }
 
 [data-paper="white"] {
@@ -155,15 +219,15 @@
 }
 
 [data-paper="cream"] {
-  --background: oklch(0.966 0.018 92);
-  --muted: oklch(0.936 0.02 92);
-  --secondary: oklch(0.936 0.02 92);
-  --accent: oklch(0.936 0.02 92);
-  --border: oklch(0.916 0.016 92);
-  --input: oklch(0.916 0.016 92);
-  --sidebar: oklch(0.976 0.016 92);
-  --sidebar-accent: oklch(0.936 0.02 92);
-  --sidebar-border: oklch(0.916 0.016 92);
+  --background: oklch(0.96 0.022 88);
+  --muted: oklch(0.928 0.024 88);
+  --secondary: oklch(0.93 0.022 88);
+  --accent: oklch(0.93 0.022 88);
+  --border: oklch(0.9 0.022 86);
+  --input: oklch(0.9 0.022 86);
+  --sidebar: oklch(0.97 0.018 88);
+  --sidebar-accent: oklch(0.93 0.022 88);
+  --sidebar-border: oklch(0.9 0.022 86);
 }
 
 /**
@@ -183,50 +247,120 @@
  *    靠书写顺序决胜负。排在后面 ⇒ 深色模式下四种浅色预设自动失效，不用写任何 JS 判断。
  */
 .dark {
-  --background: oklch(0.195 0.005 85);
-  --foreground: oklch(0.935 0.006 85);
-  --card: oklch(0.238 0.006 85);
-  --card-foreground: oklch(0.935 0.006 85);
-  --popover: oklch(0.238 0.006 85);
-  --popover-foreground: oklch(0.935 0.006 85);
-  /* 主按钮在深色下反相：浅底深字（浅色模式是深底浅字） */
-  --primary: oklch(0.905 0.008 85);
-  --primary-foreground: oklch(0.205 0.006 85);
-  /* 深色下橙要提亮、字用深色：亮橙配白字对比度不够 */
-  --brand: oklch(0.74 0.15 55);
-  --brand-foreground: oklch(0.2 0.03 45);
-  --brand-soft: oklch(0.32 0.07 45);
-  --secondary: oklch(0.278 0.007 85);
-  --secondary-foreground: oklch(0.935 0.006 85);
-  --muted: oklch(0.278 0.007 85);
-  --muted-foreground: oklch(0.715 0.007 85);
-  --accent: oklch(0.298 0.008 85);
-  --accent-foreground: oklch(0.945 0.006 85);
+  /* 老浏览器 oklch 兜底；视觉 2.1：深靛紫夜空（不再是一整片暖黑） */
+  --background: #1A1926;
+  --foreground: #ECE8F1;
+  --card: #252333;
+  --card-foreground: #ECE8F1;
+  --popover: #252333;
+  --popover-foreground: #ECE8F1;
+  --primary: #E7E2EE;
+  --primary-foreground: #262332;
+  --brand: #E39AB2;
+  --brand-foreground: #2B1B23;
+  --brand-soft: #4A2F3D;
+  --blush: #E39AB2;
+  --blush-soft: #4A2F3D;
+  --mist: #9DB8DD;
+  --mist-soft: #2A3448;
+  --lilac: #BBA8E6;
+  --lilac-soft: #352F4C;
+  --sage: #9BC5AA;
+  --sage-foreground: #1D2B25;
+  --sage-soft: #293B31;
+  --apricot: #E0B07F;
+  --apricot-soft: #453426;
+  --secondary: #2D2A3B;
+  --secondary-foreground: #ECE8F1;
+  --muted: #2D2A3B;
+  --muted-foreground: #B4AEC2;
+  --accent: #322E42;
+  --accent-foreground: #EFEBF5;
+  --destructive: #D46A5A;
+  --border: rgba(236, 232, 241, 0.12);
+  --input: rgba(236, 232, 241, 0.16);
+  --ring: #928AA8;
+  --subtle-foreground: #8D879C;
+  --background: oklch(0.2 0.018 290);
+  --foreground: oklch(0.93 0.012 290);
+  --card: oklch(0.245 0.018 288);
+  --card-foreground: oklch(0.93 0.012 290);
+  --popover: oklch(0.245 0.018 288);
+  --popover-foreground: oklch(0.93 0.012 290);
+  /* 主按钮在深色下反相：浅底深字 */
+  --primary: oklch(0.905 0.014 290);
+  --primary-foreground: oklch(0.24 0.018 290);
+  --brand: oklch(0.77 0.105 0);
+  --brand-foreground: oklch(0.24 0.03 0);
+  --brand-soft: oklch(0.34 0.055 0);
+  --blush: oklch(0.77 0.105 0);
+  --blush-soft: oklch(0.34 0.055 0);
+  --mist: oklch(0.77 0.06 250);
+  --mist-soft: oklch(0.32 0.04 250);
+  --lilac: oklch(0.78 0.075 295);
+  --lilac-soft: oklch(0.34 0.045 295);
+  --sage: oklch(0.79 0.055 160);
+  --sage-foreground: oklch(0.22 0.025 160);
+  --sage-soft: oklch(0.31 0.03 160);
+  --apricot: oklch(0.79 0.07 65);
+  --apricot-soft: oklch(0.33 0.035 65);
+  --secondary: oklch(0.28 0.02 288);
+  --secondary-foreground: oklch(0.93 0.012 290);
+  --muted: oklch(0.28 0.02 288);
+  --muted-foreground: oklch(0.75 0.015 288);
+  --accent: oklch(0.31 0.022 288);
+  --accent-foreground: oklch(0.94 0.012 290);
   --destructive: oklch(0.704 0.17 25);
-  /* 边框用暖白低透明：硬编码 `rgba(255,255,255,..)` 会在暖底上偏蓝 */
-  --border: oklch(0.88 0.008 85 / 14%);
-  --input: oklch(0.88 0.008 85 / 18%);
-  --ring: oklch(0.62 0.01 85);
-  --subtle-foreground: oklch(0.58 0.007 85);
-  /* 图表：深底下要提亮，原来那批是给纯黑配的，太暗 */
-  --chart-1: oklch(0.62 0.20 264);
-  --chart-2: oklch(0.72 0.15 162);
-  --chart-3: oklch(0.78 0.16 70);
-  --chart-4: oklch(0.70 0.22 304);
-  --chart-5: oklch(0.70 0.21 16);
-  --sidebar: oklch(0.222 0.006 85);
-  --sidebar-foreground: oklch(0.935 0.006 85);
-  --sidebar-primary: oklch(0.62 0.20 264);
+  /* 边框用暖白低透明 */
+  --border: oklch(0.88 0.015 290 / 13%);
+  --input: oklch(0.88 0.015 290 / 16%);
+  --ring: oklch(0.62 0.02 288);
+  --subtle-foreground: oklch(0.6 0.015 288);
+  /* 图表：深底下要提亮 */
+  --chart-1: oklch(0.72 0.18 320);
+  --chart-2: oklch(0.72 0.12 200);
+  --chart-3: oklch(0.78 0.14 70);
+  --chart-4: oklch(0.72 0.17 290);
+  --chart-5: oklch(0.74 0.15 10);
+  --sidebar: oklch(0.225 0.018 288);
+  --sidebar-foreground: oklch(0.93 0.012 290);
+  --sidebar-primary: oklch(0.72 0.16 290);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.298 0.008 85);
-  --sidebar-accent-foreground: oklch(0.945 0.006 85);
-  --sidebar-border: oklch(0.88 0.008 85 / 14%);
-  --sidebar-ring: oklch(0.62 0.01 85);
+  --sidebar-accent: oklch(0.31 0.022 288);
+  --sidebar-accent-foreground: oklch(0.94 0.012 290);
+  --sidebar-border: oklch(0.88 0.015 290 / 13%);
+  --sidebar-ring: oklch(0.62 0.02 288);
 }
 
 /* 深色下滚动条也跟主题走，否则一条亮条在暗界面上很扎眼 */
 .dark {
   color-scheme: dark;
+}
+
+/* 【2026-12-27】电子书/墨水屏友好：单色设备上提高对比、把强调色压深，不靠颜色区分信息 */
+@media (monochrome) {
+  :root {
+    --background: #F7F5F0;
+    --card: #FFFFFF;
+    --foreground: #1F1C18;
+    --muted-foreground: #4A453E;
+    --subtle-foreground: #6B645B;
+    --brand: #5A3A2A;
+    --brand-soft: #EDE6DE;
+    --sage: #3A4A42;
+    --border: #BDB5A9;
+    --input: #BDB5A9;
+  }
+}
+
+/* 系统开启"增强对比度"时：次要文字与边框加深（普通设备无影响） */
+@media (prefers-contrast: more) {
+  :root {
+    --muted-foreground: #544C43;
+    --subtle-foreground: #6E655B;
+    --border: #CFC3B2;
+    --input: #CFC3B2;
+  }
 }
 
 @layer base {
@@ -253,6 +387,62 @@
   body {
     @apply text-foreground;
     background-color: transparent;
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--brand-soft);
+    color: var(--foreground);
+  }
+}
+
+/* ===== 视觉 2.1 · 磨砂玻璃（毛玻璃）卡片 =====
+ * 用法：元素加 `glass-surface`（可叠加 `glass-blush` 等柔彩变体），不要再叠 border/bg 工具类。
+ * 旧浏览器不支持 backdrop-filter 时，@supports 里退回接近不透明的纸色底，保证可读。 */
+
+.glass-surface {
+  position: relative;
+  background: linear-gradient(135deg, rgba(255, 253, 248, 0.78), rgba(255, 252, 246, 0.56));
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  box-shadow:
+    0 1px 2px rgba(72, 58, 42, 0.04),
+    0 10px 30px -12px rgba(72, 58, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+}
+
+.dark .glass-surface {
+  background: linear-gradient(135deg, rgba(46, 42, 64, 0.72), rgba(32, 29, 46, 0.58));
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.25),
+    0 14px 34px -16px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.glass-blush {
+  background: linear-gradient(135deg, rgba(253, 233, 239, 0.82), rgba(255, 249, 245, 0.62));
+  border-color: rgba(255, 255, 255, 0.68);
+}
+.dark .glass-blush {
+  background: linear-gradient(135deg, rgba(86, 50, 67, 0.66), rgba(44, 34, 52, 0.58));
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-surface {
+    background: #FFFDF8;
+  }
+  .dark .glass-surface {
+    background: #252333;
+  }
+  .glass-blush {
+    background: #FBEFF3;
+  }
+  .dark .glass-blush {
+    background: #3B2C3D;
   }
 }
 
@@ -1714,15 +1904,40 @@ html[data-bg="on"].dark .bg-horizon {
   display: none;
 }
 
-/* 【2026-12-05】深色夜空：夜蓝黑 → 暖黑，替代一整片 #161512 */
+/* 【2026-12-27 视觉 2.1】深色夜空：深靛紫 → 暮紫 → 暖夜，叠三层柔光（月晕/星云/地平线余晖） */
 .bg-sky {
   display: none;
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, #131722 0%, #10131a 48%, #100f0e 100%);
+  background:
+    radial-gradient(1100px 620px at 79% 4%, rgba(180, 154, 255, 0.20), transparent 62%),
+    radial-gradient(900px 540px at 14% 18%, rgba(112, 158, 228, 0.14), transparent 68%),
+    radial-gradient(900px 520px at 55% 104%, rgba(224, 154, 182, 0.10), transparent 70%),
+    linear-gradient(180deg, #141526 0%, #181727 46%, #171421 100%);
 }
 html[data-bg="on"].dark .bg-sky {
   display: block;
+}
+
+/* 【2026-12-27】浅色模式下随时间变化的柔光：上午偏左、傍晚偏右（--sun-x 由组件按本地时间写入）。
+   只做静态渐变 + translate3d，混合模式轻叠在树影上，不影响文字对比度与纸质底色。 */
+.bg-sun-light {
+  display: none;
+}
+html[data-bg="on"]:not(.dark) .bg-sun-light {
+  display: block;
+  position: absolute;
+  top: -12%;
+  bottom: -12%;
+  left: -10%;
+  width: 85%;
+  pointer-events: none;
+  opacity: 0.9;
+  background: radial-gradient(ellipse at 42% 38%, rgba(255, 236, 198, 0.62), rgba(255, 240, 212, 0.28) 42%, transparent 72%);
+  mix-blend-mode: soft-light;
+  filter: blur(8px);
+  transform: translate3d(var(--sun-x, 0vw), 0, 0);
+  transition: transform 1.4s ease;
 }
 
 /* 【2026-12-05】压卡片层：盖在内容之上、multiply、浓度由 `--tree-cast` 控制。
@@ -1742,7 +1957,7 @@ html[data-bg="on"]:not(.dark) .bg-cast {
   display: block;
 }
 
-/* 深色：星点 + 弯月 */
+/* 深色：星点 + 满月 */
 html[data-bg="on"].dark .bg-stars-wrap,
 html[data-bg="on"].dark .bg-hero-stars,
 html[data-bg="on"].dark .bg-moon {
@@ -1922,18 +2137,35 @@ html[data-bg="on"].dark .bg-moon {
   }
 }
 
+/* —— 星尘呼吸：A/B 两层是暖白星尘，C 层混入少量淡蓝/淡紫/淡粉，让夜空颜色更丰富 —— */
+.bg-stars-c {
+  background-size: 420px 420px;
+  opacity: 0.9;
+  background-image:
+    radial-gradient(calc(1.2px * var(--star-scale)) calc(1.2px * var(--star-scale)) at 11% 22%, oklch(0.88 0.07 250 / 80%) 0%, transparent 100%),
+    radial-gradient(calc(1.0px * var(--star-scale)) calc(1.0px * var(--star-scale)) at 27% 64%, oklch(0.86 0.08 300 / 72%) 0%, transparent 100%),
+    radial-gradient(calc(1.3px * var(--star-scale)) calc(1.3px * var(--star-scale)) at 43% 33%, oklch(0.9 0.06 355 / 78%) 0%, transparent 100%),
+    radial-gradient(calc(1.0px * var(--star-scale)) calc(1.0px * var(--star-scale)) at 61% 77%, oklch(0.88 0.07 250 / 68%) 0%, transparent 100%),
+    radial-gradient(calc(1.2px * var(--star-scale)) calc(1.2px * var(--star-scale)) at 76% 19%, oklch(0.86 0.08 300 / 76%) 0%, transparent 100%),
+    radial-gradient(calc(1.0px * var(--star-scale)) calc(1.0px * var(--star-scale)) at 89% 60%, oklch(0.9 0.06 355 / 70%) 0%, transparent 100%),
+    radial-gradient(calc(1.1px * var(--star-scale)) calc(1.1px * var(--star-scale)) at 36% 88%, oklch(0.88 0.07 250 / 62%) 0%, transparent 100%),
+    radial-gradient(calc(1.0px * var(--star-scale)) calc(1.0px * var(--star-scale)) at 94% 31%, oklch(0.9 0.06 355 / 64%) 0%, transparent 100%);
+  animation: bg-stars-breathe-c calc(var(--star-dur) * 1.6) ease-in-out infinite;
+}
+
+@keyframes bg-stars-breathe-c {
+  0%,
+  100% {
+    opacity: 0.32;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
 /* —— 主角星 ——
- *
- * 背景那两层 `radial-gradient` 是"星尘"：均匀、微小、看不出个体。
- * 真正让夜空有层次的是这十几颗主角星。试过彩色菱形、圆形光晕、SVG 十字芒，
- * 都不自然（像贴纸/萤火虫）。最终统一成**暖白小圆点**，靠大小与明暗出层次：
- *
- *   · 直径约 2~4px（不是同一个尺寸）
- *   · 单一暖白，明暗几档
- *   · 没有菱形、没有光晕、没有十字芒
- *
- * 这些是静态元素，只让父层 `opacity` 呼吸，不参与逐帧计算。
- */
+ * 【2026-12-27】每颗主角星独立呼吸/微闪（只动 opacity 与 transform），
+ * 并混入少量淡蓝/淡紫/淡粉；远处再加两颗偶发的流星。 */
 .bg-hero-stars {
   position: absolute;
   inset: 0;
@@ -1945,46 +2177,122 @@ html[data-bg="on"].dark .bg-moon {
   display: block;
   /* left/top 给的是星点圆心，往回挪半个身位才对齐 */
   transform: translate(-50%, -50%);
+  animation: hero-star-twinkle var(--tw-dur, 5s) ease-in-out var(--tw-delay, 0s) infinite alternate;
 }
 
-/* —— 弯月 ——
+@keyframes hero-star-twinkle {
+  0% {
+    opacity: var(--tw-min, 0.35);
+    transform: translate(-50%, -50%) scale(0.88);
+  }
+  100% {
+    opacity: var(--tw-max, 0.95);
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+}
+
+/* —— 流星：大多数时间隐身，偶尔从右上划向左下 —— */
+.bg-shooting-stars {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+html[data-bg="on"].dark .bg-shooting-stars {
+  display: block;
+}
+.shooting-star {
+  position: absolute;
+  display: block;
+  height: 1.5px;
+  width: 110px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(214, 228, 255, 0.55) 55%, rgba(255, 255, 255, 0.95) 100%);
+  opacity: 0;
+  transform-origin: 100% 50%;
+  filter: drop-shadow(0 0 4px rgba(200, 220, 255, 0.6));
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+.shooting-star-1 {
+  top: 10%;
+  left: 68%;
+  animation: shooting-star 17s linear infinite;
+}
+.shooting-star-2 {
+  top: 28%;
+  left: 24%;
+  width: 84px;
+  animation: shooting-star 29s linear infinite;
+  animation-delay: 11s;
+}
+
+@keyframes shooting-star {
+  0%,
+  86% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(152deg) scaleX(0.35);
+  }
+  89% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-280px, 150px, 0) rotate(152deg) scaleX(1);
+  }
+}
+
+/* —— 满月 ——
  *
- * **缺口朝左**（亮面在右）：这是蛾眉月，农历初三到初五傍晚西方天空
- * 真实可见的朝向。另一种"缺口朝右"是残月，要熬到黎明前才看得到。
- *
- * 月亮用内联 SVG 画：**月晕（radialGradient）+ 球面明暗（linearGradient）+ 遮罩出月牙**。
- * 全部是静态渐变，绘制一次就缓存，不参与逐帧计算。
+ * 【视觉 2.2】原来是遮罩挖出的弯月，看着像简笔画；改成**满月球体**：
+ * 月晕 + 月海暗斑 + 环形山辐射纹 + 左上高光/右下暗缘的球面受光，安静、立体。
+ * 月亮用内联 SVG 画，全部静态渐变/滤镜，绘制一次缓存；只有外层容器上下微浮
+ * （transform only，不触发重绘）。
  *
  * 颜色由 `--moon-color` 控制（皎白 → 淡黄 → 暖金 → 浅橙 → 血月）。
  */
 .bg-moon {
   /* 【2026-12-05】试过右下低空（v193），空空反馈"太低、看不到" ⇒ 回到右上高位。
-     尺寸保持放大后的 13vmin / 76~108px，不缩回去。 */
-  --moon-size: 13vmin;
+     【2026-12-27 视觉 2.2】略放大，留出月晕与月面细节；微弱上下漂浮（transform only）。 */
+  --moon-size: 16vmin;
   position: absolute;
-  right: 7%;
-  top: 7%;
+  right: 3%;
+  top: 5%;
   width: var(--moon-size);
   height: var(--moon-size);
-  min-width: 76px;
-  min-height: 76px;
-  max-width: 108px;
-  max-height: 108px;
-  opacity: 0.95;
+  min-width: 90px;
+  min-height: 90px;
+  max-width: 140px;
+  max-height: 140px;
+  opacity: 0.98;
+  animation: bg-moon-float 18s ease-in-out infinite alternate;
 }
 
-/* 月亮本体改成 SVG 画（见 background-scene.tsx）：一层月晕 + 一层球面明暗。
-   纯 CSS 的 inset box-shadow 只有一个纯色月牙，没有过渡，看着像贴纸。 */
+@keyframes bg-moon-float {
+  from {
+    transform: translate3d(0, -3px, 0);
+  }
+  to {
+    transform: translate3d(0, 5px, 0);
+  }
+}
+
+/* 月亮本体改成 SVG 画（见 background-scene.tsx）：月晕 → 月海 → 环形山 → 球面受光。
+   双层投影：贴边的亮晕 + 更远的柔光，夜里像真的在发光。 */
 .bg-moon svg {
   display: block;
   width: 100%;
   height: 100%;
+  filter: drop-shadow(0 0 9px rgba(255, 244, 214, 0.34)) drop-shadow(0 0 34px rgba(255, 236, 190, 0.16));
 }
 
 /* —— 页面切到后台时暂停 —— */
 html[data-bg-paused="1"] .tree,
 html[data-bg-paused="1"] .bg-tree,
-html[data-bg-paused="1"] .bg-stars {
+html[data-bg-paused="1"] .bg-stars,
+html[data-bg-paused="1"] .bg-moon,
+html[data-bg-paused="1"] .hero-star,
+html[data-bg-paused="1"] .shooting-star {
   animation-play-state: paused;
 }
 
@@ -1992,8 +2300,14 @@ html[data-bg-paused="1"] .bg-stars {
 @media (prefers-reduced-motion: reduce) {
   .tree-piece,
   .bg-tree,
-  .bg-stars {
+  .bg-stars,
+  .bg-moon,
+  .hero-star,
+  .shooting-star {
     animation: none !important;
+  }
+  .shooting-star {
+    display: none;
   }
 }
 

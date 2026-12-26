@@ -314,18 +314,17 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
                 /* 移动端长按会弹系统菜单，盖住我们的对话框 */
                 onContextMenu={(e) => e.preventDefault()}
                 className={
-                    "flex h-9 w-9 shrink-0 select-none items-center justify-center rounded-full border bg-card " +
-                    "transition-colors hover:bg-accent active:scale-95 " +
+                    "glass-surface flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-full transition-transform hover:-translate-y-0.5 active:scale-95 " +
                     className
                 }
                 style={{ WebkitTouchCallout: "none", touchAction: "manipulation" }}
             >
                 {/* 未挂载时先画太阳（默认浅色），避免 hydration 前后图标打架 */}
                 {mounted && isDark ? (
-                    /* "银色月亮"：不带黄，偏冷白，在深底上像金属反光 */
-                    <Moon className="h-4 w-4" style={{ color: "oklch(0.84 0.012 250)" }} />
+                    /* 淡紫银月：在深靛紫夜空上更柔和 */
+                    <Moon className="h-4 w-4" style={{ color: "oklch(0.86 0.06 290)" }} />
                 ) : (
-                    <Sun className="h-4 w-4 text-amber-500" />
+                    <Sun className="h-4 w-4 text-apricot" />
                 )}
             </button>
 

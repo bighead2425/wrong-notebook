@@ -839,7 +839,7 @@ export const translations = {
             seniorHigh: "Senior High",
             university: "University",
             login: {
-                title: "Login to Wrong Notebook",
+                title: "Welcome back",
                 failed: "Login failed, please check your credentials",
                 error: "An error occurred, please try again",
                 loggingIn: "Logging in...",
@@ -1726,7 +1726,7 @@ export const translations = {
             seniorHigh: "高中",
             university: "大学",
             login: {
-                title: "登录到错题本",
+                title: "欢迎回来",
                 failed: "登录失败，请检查邮箱和密码",
                 error: "发生错误，请重试",
                 loggingIn: "登录中...",

@@ -222,27 +222,21 @@ export function UploadZone({ onImageSelect, isAnalyzing, onManualInput, compact 
             <>
             <div
                 {...getRootProps({ onClick: (e) => { e.stopPropagation(); scannerRef.current?.openCamera(); } })}
-                className={`group relative flex h-full min-h-[104px] cursor-pointer flex-col items-center justify-center gap-1.5 overflow-hidden rounded-lg border border-brand/25 bg-brand-soft px-3 py-6 text-center transition-colors hover:brightness-95 ${
-                    isDragActive ? "border-brand bg-brand-soft brightness-95" : ""
+                className={`glass-surface glass-blush group relative flex h-full min-h-[120px] cursor-pointer flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl px-3 py-6 text-center text-foreground transition-transform duration-200 hover:-translate-y-0.5 ${
+                    isDragActive ? "brightness-95" : ""
                 }`}
             >
-                {/* 【2026-10-20 第 2 条】与上面四个快捷同一套语言：
-                    顶部主色细条 + 右下角放大的相机水印（原来是"从下往上渐隐"的色块，他说不灵动）。 */}
-                <span aria-hidden className="pointer-events-none absolute inset-x-4 top-0 h-[2px] bg-primary/60" />
-                <Camera
-                    aria-hidden
-                    className="pointer-events-none absolute -bottom-5 -right-4 h-24 w-24 rotate-12 text-primary/10 transition-transform duration-300 group-hover:scale-110 lg:h-28 lg:w-28"
-                />
+                {/* 【2026-12-27 视觉 2.1】磨砂玻璃 + 淡粉主入口；去掉旧水印与彩色顶条 */}
                 <input {...getInputProps()} />
                 {isAnalyzing ? (
-                    <Loader2 className="h-7 w-7 animate-spin text-primary" />
+                    <Loader2 className="relative h-7 w-7 animate-spin text-brand" />
                 ) : (
-                    <Camera className="h-7 w-7 text-primary" />
+                    <Camera className="relative h-7 w-7 text-brand" />
                 )}
-                <span className="text-base font-medium">
+                <span className="relative text-base font-semibold text-foreground">
                     {isAnalyzing ? t.app.analyzing : language === "zh" ? "拍摄习题" : "Photograph"}
                 </span>
-                <span className="text-xs text-muted-foreground">
+                <span className="relative text-xs text-muted-foreground">
                     {language === "zh" ? "点击拍照 · 电脑上可以拖一张进来" : "Tap to shoot · or drop a photo"}
                 </span>
             </div>
