@@ -19,10 +19,14 @@ export interface SvgNarrationPlaybackDeps {
     voice?: SpeechSynthesisVoice;
     /** 浏览器语音是否可用（云端失败时能否退回） */
     browserSupported: boolean;
+    /** 朗读方式已确定（防止手机弱网时模式还没查回来就先用浏览器语音读了第一段） */
+    modeReady: boolean;
     rate: number;
     setSpeaking: (value: boolean) => void;
     setHolding: (value: boolean) => void;
     hold: (value: boolean) => void;
+    /** 云端语音失败、退回浏览器语音时通知界面（给个可见提示，别让人以为云端没生效） */
+    onCloudFallback?: () => void;
 }
 
 export interface SvgNarrationPlayback {
@@ -97,6 +101,7 @@ export function createSvgNarrationPlayback(deps: SvgNarrationPlaybackDeps): SvgN
             };
             const fallbackBrowser = () => {
                 if (myToken !== token) return;
+                deps.onCloudFallback?.();
                 if (!deps.browserSupported) {
                     end();
                     return;
@@ -127,7 +132,7 @@ export function createSvgNarrationPlayback(deps: SvgNarrationPlaybackDeps): SvgN
 
     return {
         update(time) {
-            if (!deps.enabled || !deps.segments?.length) return;
+            if (!deps.enabled || !deps.modeReady || !deps.segments?.length) return;
             const idx = segmentIndexAt(deps.segments, time);
             if (idx < 0) return;
 

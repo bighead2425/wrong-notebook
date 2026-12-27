@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getSpeechAudio, getSpeechMode, isSpeechAudioUnlocked, prepareSpeech, unlockSpeechAudio } from "@/lib/cloud-speech";
+import { getSpeechAudio, getSpeechMode, isSpeechAudioUnlocked, prepareSpeech, refreshSpeechMode, unlockSpeechAudio } from "@/lib/cloud-speech";
 import type { SpeechMode } from "@/lib/cloud-speech";
 import { findVoice, getSynth, isSpeechUnlocked, unlockSpeech } from "@/lib/svg-narration/browser-speech";
 import { createSvgNarrationPlayback } from "@/lib/svg-narration/playback";
@@ -24,6 +24,8 @@ export interface SvgNarrationState {
     rate: number;
     speaking: boolean;
     holding: boolean;
+    /** 云端语音没成功、临时退回设备语音时给界面提示 */
+    fallbackNotice: boolean;
     setEnabled: (value: boolean, time: number) => void;
     cycleRate: () => void;
     /** 停止朗读，time 为当前时间（继续播放时从该时间所在段开头重读） */
@@ -46,8 +48,10 @@ export function useSvgNarration({ segments, holdAnimation }: UseSvgNarrationOpti
     const [rate, setRateState] = useState(1);
     const [speaking, setSpeaking] = useState(false);
     const [holding, setHolding] = useState(false);
+    const [fallbackNotice, setFallbackNotice] = useState(false);
 
     const modeRef = useRef<SpeechMode>("browser");
+    const modeReadyRef = useRef(false);
     const voiceRef = useRef<SpeechSynthesisVoice | undefined>(undefined);
     const browserSupportedRef = useRef(false);
     const enabledRef = useRef(false);
@@ -64,6 +68,7 @@ export function useSvgNarration({ segments, holdAnimation }: UseSvgNarrationOpti
         getSpeechMode().then((value) => {
             if (!active) return;
             modeRef.current = value;
+            modeReadyRef.current = true;
             setMode(value);
         });
         return () => {
@@ -108,6 +113,7 @@ export function useSvgNarration({ segments, holdAnimation }: UseSvgNarrationOpti
         current.deps.segments = segments;
         current.deps.enabled = enabledRef.current;
         current.deps.mode = modeRef.current;
+        current.deps.modeReady = modeReadyRef.current;
         current.deps.voice = voiceRef.current;
         current.deps.browserSupported = browserSupportedRef.current;
         current.deps.rate = rateRef.current;
@@ -118,6 +124,7 @@ export function useSvgNarration({ segments, holdAnimation }: UseSvgNarrationOpti
             segments,
             enabled: enabledRef.current,
             mode: modeRef.current,
+            modeReady: modeReadyRef.current,
             voice: voiceRef.current,
             browserSupported: browserSupportedRef.current,
             rate: rateRef.current,
@@ -126,6 +133,7 @@ export function useSvgNarration({ segments, holdAnimation }: UseSvgNarrationOpti
             hold: (value: boolean) => {
                 holdRef.current(value);
             },
+            onCloudFallback: () => setFallbackNotice(true),
         };
         const instance = createSvgNarrationPlayback(deps);
         playbackRef.current = { playback: instance, deps };
@@ -164,10 +172,26 @@ export function useSvgNarration({ segments, holdAnimation }: UseSvgNarrationOpti
         setEnabledState(value);
         writeStorage(ENABLED_KEY, value ? "1" : "0");
         if (value) {
+            setFallbackNotice(false);
             unlockSpeech();
             if (modeRef.current === "cloud") unlockSpeechAudio();
         }
     }, [getPlayback]);
+
+    // 开启语音 / 换动画时重查一次朗读方式：手机弱网第一次查询失败不至于整页都用浏览器语音
+    useEffect(() => {
+        if (!enabled) return;
+        let active = true;
+        refreshSpeechMode().then((value) => {
+            if (!active) return;
+            modeRef.current = value;
+            modeReadyRef.current = true;
+            setMode(value);
+        });
+        return () => {
+            active = false;
+        };
+    }, [enabled, segments]);
 
     const cycleRate = useCallback(() => {
         const next = nextRate(rateRef.current);
@@ -209,6 +233,7 @@ export function useSvgNarration({ segments, holdAnimation }: UseSvgNarrationOpti
         rate,
         speaking,
         holding,
+        fallbackNotice,
         setEnabled,
         cycleRate,
         stop,
