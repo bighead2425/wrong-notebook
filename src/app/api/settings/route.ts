@@ -52,6 +52,8 @@ function maskSecrets(config: AppConfig): AppConfig {
         azure: config.azure
             ? { ...config.azure, apiKey: config.azure.apiKey ? MASK : '' }
             : config.azure,
+        /** 【2026-12-27】语音（TTS）的 Key 与通用 AI Key 分开，同样只给管理员看明文 */
+        tts: config.tts ? { ...config.tts, apiKey: config.tts.apiKey ? MASK : '' } : config.tts,
         /**
          * 【2026-12-26 修】`updater.watchtowerToken` 也是密钥 —— 之前漏掩码了，
          * 任何登录用户 GET /api/settings 都能拿到它并直接 POST watchtower 触发重建。
@@ -144,6 +146,11 @@ export async function POST(req: Request) {
         // For Azure, preserve original key if masked
         if (body.azure?.apiKey === MASK) {
             body.azure.apiKey = currentConfig.azure?.apiKey;
+        }
+
+        // 【2026-12-27】TTS 的 Key 与通用 AI 分开；掩码回传时保留原值
+        if (body.tts?.apiKey === MASK) {
+            body.tts.apiKey = currentConfig.tts?.apiKey;
         }
 
         const updatedConfig = stripAiGate(updateAppConfig(body));

@@ -3,6 +3,7 @@ import path from 'path';
 import { createLogger } from './logger';
 import { DEFAULT_PAPER_CONFIG, type PaperConfig } from './paper';
 import type { PrintSettings } from './print-route';
+import type { TtsConfig } from './tts/constants';
 
 const logger = createLogger('config');
 
@@ -101,6 +102,11 @@ export interface AppConfig {
          */
         svgAnimation?: string;
     };
+    /**
+     * 【2026-12-27 动画语音讲解】TTS 配置，**与上面的通用 AI 模型完全分开**
+     * （自己的 Key / 地址 / 模型 / 音色 / 语气；见 lib/tts/constants.ts）。
+     */
+    tts?: TtsConfig;
     timeouts?: {
         analyze?: number; // 毫秒
         /** 【2026-12-27】动画讲解生成超时（毫秒，默认 600000）；长输出 + 思考可能跑几分钟 */
@@ -280,6 +286,10 @@ const DEFAULT_CONFIG: AppConfig = {
         stage2: '',
         svgAnimation: '',
     },
+    tts: {
+        mode: 'browser',
+        provider: 'mimo',
+    },
     timeouts: {
         analyze: 180000,
         svgAnimation: 600000,
@@ -337,6 +347,7 @@ export function getAppConfig(): AppConfig {
                 gemini: { ...DEFAULT_CONFIG.gemini, ...userConfig.gemini },
                 azure: { ...DEFAULT_CONFIG.azure, ...userConfig.azure },
                 prompts: { ...DEFAULT_CONFIG.prompts, ...userConfig.prompts },
+                tts: { ...DEFAULT_CONFIG.tts, ...userConfig.tts },
                 timeouts: { ...DEFAULT_CONFIG.timeouts, ...userConfig.timeouts },
                 scanInbox: { ...DEFAULT_CONFIG.scanInbox, ...userConfig.scanInbox },
                 twoStage: { ...DEFAULT_CONFIG.twoStage, ...userConfig.twoStage },
@@ -361,6 +372,7 @@ export function updateAppConfig(newConfig: Partial<AppConfig>) {
         gemini: { ...currentConfig.gemini, ...newConfig.gemini },
         azure: { ...currentConfig.azure, ...newConfig.azure },
         prompts: { ...currentConfig.prompts, ...newConfig.prompts },
+        tts: { ...currentConfig.tts, ...newConfig.tts },
         timeouts: { ...currentConfig.timeouts, ...newConfig.timeouts },
         twoStage: { ...currentConfig.twoStage, ...newConfig.twoStage },
         scanInbox: { ...currentConfig.scanInbox, ...newConfig.scanInbox },

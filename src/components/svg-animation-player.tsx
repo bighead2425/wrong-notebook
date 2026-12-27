@@ -13,6 +13,8 @@ import {
     type NarrationSegment,
 } from "@/lib/svg-animation";
 import { cn } from "@/lib/utils";
+import { NarrationControls } from "@/components/svg-animation/narration-controls";
+import { useSvgNarration } from "@/lib/hooks/use-svg-narration";
 
 /**
  * SVG 动画播放器（【2026-12-27 动画讲解】）：播放/暂停、拖动进度、重播、全屏，
@@ -72,18 +74,37 @@ export function SvgAnimationPlayer({ svg }: SvgAnimationPlayerProps) {
         return typeof doc?.getAnimations === "function" ? doc.getAnimations() : [];
     }, []);
 
+    /** 等语音读完时只暂停/恢复画面，不改播放状态 */
+    const holdAnimation = useCallback((hold: boolean) => {
+        if (hold) svgRef.current?.pauseAnimations();
+        else svgRef.current?.unpauseAnimations();
+        cssAnimations().forEach((animation) => (hold ? animation.pause() : animation.play()));
+    }, [cssAnimations]);
+
+    const narration = useSvgNarration({ segments, holdAnimation });
+    const { stop: stopNarration, update: updateNarration, prime: primeNarration } = narration;
+    // 画面在等朗读（等待中或动画已播完、语音还在读）时，只在外框提示，不遮挡内容
+    const waitingForVoice = narration.enabled && (narration.holding || (!playing && narration.speaking));
+
     const pauseAnimation = useCallback(() => {
         svgRef.current?.pauseAnimations();
         cssAnimations().forEach((animation) => animation.pause());
         setPlaying(false);
     }, [cssAnimations]);
 
+    /** 用户点暂停：先停止朗读（会恢复等待中的画面），再暂停画面 */
+    const pause = useCallback(() => {
+        stopNarration(svgRef.current?.getCurrentTime() ?? 0);
+        pauseAnimation();
+    }, [pauseAnimation, stopNarration]);
+
     const seek = useCallback((time: number) => {
         const target = Math.max(0, duration > 0 ? Math.min(time, duration) : time);
         svgRef.current?.setCurrentTime(target);
         cssAnimations().forEach((animation) => { animation.currentTime = target * 1000; });
         setCurrent(target);
-    }, [cssAnimations, duration]);
+        stopNarration(target);
+    }, [cssAnimations, duration, stopNarration]);
 
     const play = useCallback(() => {
         const element = svgRef.current;
@@ -93,11 +114,14 @@ export function SvgAnimationPlayer({ svg }: SvgAnimationPlayerProps) {
         element.unpauseAnimations();
         cssAnimations().forEach((animation) => animation.play());
         setPlaying(true);
-    }, [cssAnimations, duration, seek]);
+        // 播放和重播由点击触发，借此解锁 iOS 上的朗读/播放
+        primeNarration();
+    }, [cssAnimations, duration, seek, primeNarration]);
 
     const handleLoad = useCallback(() => {
         svgRef.current = iframeRef.current?.contentDocument?.querySelector("svg") ?? null;
         // SMIL 和 CSS 时间轴都停在首帧，只有用户点击播放/重播才动
+        stopNarration(0);
         pauseAnimation();
         svgRef.current?.setCurrentTime(0);
         cssAnimations().forEach((animation) => { animation.currentTime = 0; });
@@ -105,7 +129,7 @@ export function SvgAnimationPlayer({ svg }: SvgAnimationPlayerProps) {
         setCurrent(0);
         setLoadedSvg(svgRef.current ? svg : null);
         // pauseAnimation 里会 setPlaying(false)
-    }, [cssAnimations, pauseAnimation, svg]);
+    }, [cssAnimations, pauseAnimation, stopNarration, svg]);
 
     const toggleFullscreen = async () => {
         if (overlayFullscreen) {
@@ -154,8 +178,10 @@ export function SvgAnimationPlayer({ svg }: SvgAnimationPlayerProps) {
         let frame = 0;
         const tick = () => {
             const time = svgRef.current?.getCurrentTime() ?? 0;
+            updateNarration(time);
             if (duration > 0 && time >= duration) {
                 svgRef.current?.setCurrentTime(duration);
+                // 播完自动暂停时不打断最后一段朗读
                 pauseAnimation();
                 setCurrent(duration);
                 return;
@@ -165,7 +191,7 @@ export function SvgAnimationPlayer({ svg }: SvgAnimationPlayerProps) {
         };
         frame = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(frame);
-    }, [playing, duration, pauseAnimation]);
+    }, [playing, duration, pauseAnimation, updateNarration]);
 
     const loaded = loadedSvg === svg;
     const activeIdx = activeSegmentIndex(segments, current);
@@ -188,8 +214,9 @@ export function SvgAnimationPlayer({ svg }: SvgAnimationPlayerProps) {
                 title={L("动画讲解", "Animated explanation")}
                 onLoad={handleLoad}
                 className={cn(
-                    "mx-auto block rounded-lg border bg-white",
-                    !fullscreen && "w-full max-w-3xl"
+                    "mx-auto block rounded-lg border bg-white transition-shadow",
+                    !fullscreen && "w-full max-w-3xl",
+                    waitingForVoice && "border-brand ring-2 ring-brand/40"
                 )}
                 // 全屏时按宽高比放到最大，留出控制栏的高度
                 style={{
@@ -224,7 +251,7 @@ export function SvgAnimationPlayer({ svg }: SvgAnimationPlayerProps) {
                         variant="outline"
                         size="sm"
                         className="h-9 w-9 shrink-0 p-0 text-foreground"
-                        onClick={playing ? pauseAnimation : play}
+                        onClick={playing ? pause : play}
                         disabled={!loaded}
                         aria-label={playing ? L("暂停", "Pause") : L("播放", "Play")}
                         title={playing ? L("暂停", "Pause") : L("播放", "Play")}
@@ -260,16 +287,28 @@ export function SvgAnimationPlayer({ svg }: SvgAnimationPlayerProps) {
                             </span>
                         </>
                     )}
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        className={cn("ml-auto h-9 w-9 shrink-0 p-0", fullscreen && "text-white hover:bg-white/20 hover:text-white")}
-                        onClick={toggleFullscreen}
-                        aria-label={fullscreen ? L("退出全屏", "Exit fullscreen") : L("全屏", "Fullscreen")}
-                        title={fullscreen ? L("退出全屏", "Exit fullscreen") : L("全屏", "Fullscreen")}
-                    >
-                        {fullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
-                    </Button>
+                    <div className="ml-auto flex shrink-0 items-center gap-1">
+                        {!!segments?.length && (
+                            <NarrationControls
+                                supported={narration.supported}
+                                enabled={narration.enabled}
+                                rate={narration.rate}
+                                fullscreen={fullscreen}
+                                onToggle={() => narration.setEnabled(!narration.enabled, svgRef.current?.getCurrentTime() ?? 0)}
+                                onCycleRate={narration.cycleRate}
+                            />
+                        )}
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className={cn("h-9 w-9 shrink-0 p-0", fullscreen && "text-white hover:bg-white/20 hover:text-white")}
+                            onClick={toggleFullscreen}
+                            aria-label={fullscreen ? L("退出全屏", "Exit fullscreen") : L("全屏", "Fullscreen")}
+                            title={fullscreen ? L("退出全屏", "Exit fullscreen") : L("全屏", "Fullscreen")}
+                        >
+                            {fullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+                        </Button>
+                    </div>
                 </div>
 
                 {/* 步骤文字稿（点子 B）：按讲解稿分段列出来，点一步跳到那一步 */}
