@@ -16,13 +16,23 @@ function getSpeechInfo(): Promise<{ mode: SpeechMode; provider: string | null }>
             mode: (res.mode === "cloud" ? "cloud" : "browser") as SpeechMode,
             provider: typeof res.provider === "string" ? res.provider : null,
         }))
-        .catch(() => ({ mode: "browser" as SpeechMode, provider: null }));
+        .catch(() => {
+            // 手机弱网/短暂掉线时不要永久缓存成 browser：清掉，下次再问
+            infoPromise = null;
+            return { mode: "browser" as SpeechMode, provider: null };
+        });
     return infoPromise;
 }
 
-/** 当前的朗读方式（整页只查询一次）；未登录或查询失败时用浏览器语音 */
+/** 当前的朗读方式（成功才缓存）；查询失败时暂时返回 browser 语音 */
 export function getSpeechMode(): Promise<SpeechMode> {
     return getSpeechInfo().then((info) => info.mode);
+}
+
+/** 强制重新查询朗读方式（开启语音/网络恢复后重试，避免一次失败就整页用错模式） */
+export function refreshSpeechMode(): Promise<SpeechMode> {
+    infoPromise = null;
+    return getSpeechMode();
 }
 
 let audioElement: HTMLAudioElement | null = null;
@@ -30,7 +40,13 @@ let audioUnlocked = false;
 
 export function getSpeechAudio(): HTMLAudioElement | null {
     if (typeof window === "undefined" || typeof Audio === "undefined") return null;
-    audioElement ??= new Audio();
+    if (!audioElement) {
+        audioElement = new Audio();
+        audioElement.preload = "auto";
+        // iOS / 手机浏览器：允许内联播放，别强行全屏接管
+        audioElement.setAttribute("playsinline", "");
+        (audioElement as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
+    }
     return audioElement;
 }
 
@@ -76,6 +92,14 @@ export function isSpeechAudioUnlocked() {
 
 const BATCH_TIMEOUT_MS = 5 * 60 * 1000;
 const speechUrls = new Map<string, Promise<string>>();
+
+/** 生成动画时服务端已顺手合成好语音并返回 { text, id, version }：直接预热内存地址表，点喇叭不必再请求批量接口 */
+export function seedSpeechUrls(items: { text: string; id: string; version: number }[]): void {
+    for (const item of items) {
+        if (!item || typeof item.text !== "string" || !item.id) continue;
+        speechUrls.set(item.text, Promise.resolve(`/api/tts/${item.id}?v=${item.version}`));
+    }
+}
 
 /** 一次合成多段讲解；服务端按内容哈希缓存，已合成过的直接命中 */
 async function postBatch(texts: string[], regenerate: boolean): Promise<string[]> {

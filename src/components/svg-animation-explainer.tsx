@@ -8,6 +8,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient, ApiError } from "@/lib/api-client";
 import { getEmbeddedSourceHash } from "@/lib/svg-animation";
 import { cn } from "@/lib/utils";
+import { seedSpeechUrls } from "@/lib/cloud-speech";
 import { SvgAnimationPlayer } from "@/components/svg-animation-player";
 
 /**
@@ -79,6 +80,8 @@ export function SvgAnimationExplainer({
         setFeedbackText("");
     }, [errorItemId]);
 
+    // 配了云端语音时生成完会顺带合成语音（多几秒），提示一下避免以为卡住
+    const cloudHint = L("（配了云端语音时会一并合成语音）", " (cloud voice is synthesized too if configured)");
     const embeddedHash = svgAnimation ? getEmbeddedSourceHash(svgAnimation) : null;
     const outdated = Boolean(svgAnimation && embeddedHash && embeddedHash !== sourceHash);
     const busy = generating || deleting;
@@ -98,12 +101,17 @@ export function SvgAnimationExplainer({
         setGenerating(true);
         setError(null);
         try {
-            const res = await apiClient.post<{ svgAnimation: string }>(
+            const res = await apiClient.post<{
+                svgAnimation: string;
+                tts?: { items?: { text: string; id: string; version: number }[] };
+            }>(
                 `/api/error-items/${errorItemId}/svg-animation`,
                 feedback ? { feedback } : {},
                 { timeout: GENERATE_TIMEOUT_MS },
             );
             if (res?.svgAnimation) {
+                // 生成时服务端已顺手合成好语音：把音频地址预热进内存表，点喇叭不再请求 TTS
+                if (res.tts?.items?.length) seedSpeechUrls(res.tts.items);
                 onChange(res.svgAnimation);
                 setReasons([]);
                 setFeedbackText("");
@@ -265,7 +273,7 @@ export function SvgAnimationExplainer({
                             {L("正在生成动画讲解…", "Generating animated explanation…")}
                         </p>
                         <p className="text-xs tabular-nums text-muted-foreground">
-                            {L(`已用 ${formatElapsed(elapsed)} · 一般需要 1~3 分钟，请不要重复点击`, `${formatElapsed(elapsed)} elapsed · usually takes 1-3 minutes, please don't click repeatedly`)}
+                            {L(`已用 ${formatElapsed(elapsed)} · 一般需要 1~3 分钟，请不要重复点击${cloudHint}`, `${formatElapsed(elapsed)} elapsed · usually takes 1-3 minutes, please don't click repeatedly${cloudHint}`)}
                         </p>
                         <p className="text-[11px] text-muted-foreground">
                             {L("即使离开本页，服务端也会继续生成并保存，回来后刷新即可看到。", "Generation continues on the server even if you leave this page; refresh later to see the result.")}

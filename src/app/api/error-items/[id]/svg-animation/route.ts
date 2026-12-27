@@ -7,6 +7,7 @@ import { getAppConfig } from "@/lib/config";
 import { badRequest, conflict, forbidden, internalError, notFound, unauthorized } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 import { generateSvgAnimation } from "@/lib/ai/svg-animation-service";
+import { prewarmSpeechForSvg } from "@/lib/tts/prewarm";
 
 const logger = createLogger('api:error-items:svg-animation');
 
@@ -16,6 +17,8 @@ const logger = createLogger('api:error-items:svg-animation');
  *   用 AI 为这道题生成 SVG 动画讲解（覆盖旧的）。请求体忽略（不需要参数）。
  *   同一道题同一时刻只允许一个生成请求（内存防重，重复点返回 409）。
  *   AI 通常要 1~3 分钟：请求超时上限 600 秒；页面关掉服务端也会跑完并写库。
+ *   写库后若设置了「云端语音」，会**顺手把讲解稿逐段合成语音并缓存**（prewarm），
+ *   返回 `tts.items` 供前端直接预热音频地址，点喇叭时不再调 TTS 模型。
  *   请求体可选 { feedback?: string }：点「换一版」时用户给的不满意原因（≤500 字），填进提示词 {{feedback}}。
  * DELETE /api/error-items/:id/svg-animation
  *   删除这道题已生成的动画讲解。
@@ -92,7 +95,12 @@ export async function POST(req: Request, { params }: RouteContext) {
                 data: { svgAnimation: result.svgAnimation },
             });
             logger.info({ errorItemId: id, chars: result.svgAnimation.length }, 'SVG animation saved');
-            return NextResponse.json({ svgAnimation: result.svgAnimation });
+            // 顺手合成语音（失败不影响动画保存；前端仍可退回浏览器语音或稍后重试）
+            const prewarm = await prewarmSpeechForSvg(result.svgAnimation).catch(() => null);
+            return NextResponse.json({
+                svgAnimation: result.svgAnimation,
+                ...(prewarm && prewarm.items.length > 0 ? { tts: { items: prewarm.items } } : {}),
+            });
         } finally {
             generating.delete(key);
         }

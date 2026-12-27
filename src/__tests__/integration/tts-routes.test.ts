@@ -102,6 +102,28 @@ describe("GET /api/tts/[id]", () => {
         mocks.mockGetServerSession.mockResolvedValue({ user: { email: "kid@example.com" }, expires: "2099-01-01" });
     });
 
+    it("支持 HTTP Range（手机 <audio> 需要）：bytes=0-1 → 206 分段；越界 → 416", async () => {
+        const bytes = Buffer.from("RIFF0123456789WAVEfmt ");
+        mocks.mockReadSpeech.mockResolvedValue({ buffer: bytes, contentType: "audio/wav" });
+
+        const r206 = await getAudio(new Request("http://localhost", { headers: { Range: "bytes=0-3" } }), { params: Promise.resolve({ id: validId }) });
+        expect(r206.status).toBe(206);
+        expect(r206.headers.get("content-range")).toBe(`bytes 0-3/${bytes.length}`);
+        expect(r206.headers.get("accept-ranges")).toBe("bytes");
+        expect(Buffer.from(await r206.arrayBuffer()).toString()).toBe("RIFF");
+
+        const openEnded = await getAudio(new Request("http://localhost", { headers: { Range: `bytes=${bytes.length - 4}-` } }), { params: Promise.resolve({ id: validId }) });
+        expect(openEnded.status).toBe(206);
+        expect(openEnded.headers.get("content-range")).toBe(`bytes ${bytes.length - 4}-${bytes.length - 1}/${bytes.length}`);
+
+        const r416 = await getAudio(new Request("http://localhost", { headers: { Range: `bytes=${bytes.length + 10}-` } }), { params: Promise.resolve({ id: validId }) });
+        expect(r416.status).toBe(416);
+        expect(r416.headers.get("content-range")).toBe(`bytes */${bytes.length}`);
+
+        const rBad = await getAudio(new Request("http://localhost", { headers: { Range: "items=0-1" } }), { params: Promise.resolve({ id: validId }) });
+        expect(rBad.status).toBe(416);
+    });
+
     it("未登录 401；编号无效/缓存不存在 404；成功返回音频字节与缓存头", async () => {
         mocks.mockGetServerSession.mockResolvedValueOnce(null);
         expect((await getAudio(new Request("http://localhost"), { params: Promise.resolve({ id: "bad" }) })).status).toBe(401);

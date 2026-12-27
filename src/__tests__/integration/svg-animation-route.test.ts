@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     mockResolveDataUser: vi.fn(),
     mockGenerate: vi.fn(),
     mockGetAppConfig: vi.fn(),
+    mockPrewarmSpeechForSvg: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: { errorItem: mocks.mockErrorItem } }));
@@ -18,6 +19,7 @@ vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/data-owner", () => ({ resolveDataUser: mocks.mockResolveDataUser }));
 vi.mock("@/lib/ai/svg-animation-service", () => ({ generateSvgAnimation: mocks.mockGenerate }));
 vi.mock("@/lib/config", () => ({ getAppConfig: mocks.mockGetAppConfig }));
+vi.mock("@/lib/tts/prewarm", () => ({ prewarmSpeechForSvg: mocks.mockPrewarmSpeechForSvg }));
 
 import { POST, DELETE } from "@/app/api/error-items/[id]/svg-animation/route";
 
@@ -39,6 +41,7 @@ describe("POST /api/error-items/:id/svg-animation", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.mockGetAppConfig.mockReturnValue({ prompts: { svgAnimation: "" } });
+        mocks.mockPrewarmSpeechForSvg.mockResolvedValue({ attempted: 0, ready: 0, failed: 0, items: [], skipped: "no-cloud" });
         mocks.mockGetServerSession.mockResolvedValue({ user: { email: "kid@example.com" }, expires: "2099-01-01" });
         mocks.mockResolveDataUser.mockResolvedValue({ id: "owner-1" });
         mocks.mockErrorItem.findUnique.mockResolvedValue(ITEM);
@@ -89,6 +92,31 @@ describe("POST /api/error-items/:id/svg-animation", () => {
             where: { id: "item-1" },
             data: { svgAnimation: "<svg>动画</svg>" },
         });
+        // 保存后顺手预热语音
+        expect(mocks.mockPrewarmSpeechForSvg).toHaveBeenCalledWith("<svg>动画</svg>");
+    });
+
+    it("生成并写库后顺手合成语音：预热结果里的 { text, id, version } 随响应返回给前端", async () => {
+        mocks.mockGenerate.mockResolvedValue({ ok: true, svgAnimation: "<svg>动画</svg>" });
+        mocks.mockPrewarmSpeechForSvg.mockResolvedValue({
+            attempted: 2, ready: 2, failed: 0,
+            items: [{ text: "第一步", id: "a".repeat(64), version: 1 }, { text: "第二步", id: "b".repeat(64), version: 2 }],
+        });
+        const res = await POST(postReq(), ctx());
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({
+            svgAnimation: "<svg>动画</svg>",
+            tts: { items: [{ text: "第一步", id: "a".repeat(64), version: 1 }, { text: "第二步", id: "b".repeat(64), version: 2 }] },
+        });
+    });
+
+    it("语音预热失败不影响动画保存与返回（仍 200，只是没有 tts 字段）", async () => {
+        mocks.mockGenerate.mockResolvedValue({ ok: true, svgAnimation: "<svg>动画</svg>" });
+        mocks.mockPrewarmSpeechForSvg.mockRejectedValue(new Error("tts down"));
+        const res = await POST(postReq(), ctx());
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ svgAnimation: "<svg>动画</svg>" });
+        expect(mocks.mockErrorItem.update).toHaveBeenCalledTimes(1);
     });
 
     it("设置里的自定义提示词会传给生成服务", async () => {

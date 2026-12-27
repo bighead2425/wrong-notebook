@@ -311,6 +311,12 @@ export function SvgAnimationPlayer({ svg }: SvgAnimationPlayerProps) {
                     </div>
                 </div>
 
+                {narration.fallbackNotice && (
+                    <p role="status" className={cn("text-[11px] leading-relaxed", fullscreen ? "text-amber-200" : "text-amber-700 dark:text-amber-300")}>
+                        {L("云端语音没加载成功，已临时改用设备自带朗读。", "Cloud voice failed to load; using the device voice for now.")}
+                    </p>
+                )}
+
                 {/* 步骤文字稿（点子 B）：按讲解稿分段列出来，点一步跳到那一步 */}
                 {segments && segments.length > 0 && (
                     <details className={cn("rounded-lg border px-3 py-2 text-sm", fullscreen ? "border-white/25 bg-white/5 text-white" : "border-border/60 bg-background/40")}>
