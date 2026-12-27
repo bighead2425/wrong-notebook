@@ -1,0 +1,169 @@
+/**
+ * POST / DELETE /api/error-items/:id/svg-animation —— 动画讲解生成/删除路由。
+ * AI 服务用 mock：这里只钉路由职责（鉴权、归属、空题、防重、写库字段、错误映射、删除清空）。
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+    mockErrorItem: { findUnique: vi.fn(), update: vi.fn() },
+    mockGetServerSession: vi.fn(),
+    mockResolveDataUser: vi.fn(),
+    mockGenerate: vi.fn(),
+    mockGetAppConfig: vi.fn(),
+}));
+
+vi.mock("@/lib/prisma", () => ({ prisma: { errorItem: mocks.mockErrorItem } }));
+vi.mock("next-auth", () => ({ getServerSession: mocks.mockGetServerSession }));
+vi.mock("@/lib/auth", () => ({ authOptions: {} }));
+vi.mock("@/lib/data-owner", () => ({ resolveDataUser: mocks.mockResolveDataUser }));
+vi.mock("@/lib/ai/svg-animation-service", () => ({ generateSvgAnimation: mocks.mockGenerate }));
+vi.mock("@/lib/config", () => ({ getAppConfig: mocks.mockGetAppConfig }));
+
+import { POST, DELETE } from "@/app/api/error-items/[id]/svg-animation/route";
+
+const ctx = (id = "item-1") => ({ params: Promise.resolve({ id }) });
+const postReq = () => new Request("http://localhost/api/error-items/item-1/svg-animation", { method: "POST", body: "{}" });
+const delReq = () => new Request("http://localhost/api/error-items/item-1/svg-animation", { method: "DELETE" });
+
+const ITEM = {
+    id: "item-1",
+    userId: "owner-1",
+    questionText: "求底 6 高 4 的三角形面积",
+    answerText: "12",
+    analysis: "6×4÷2=12",
+    mistakeAnalysis: "忘记除以 2",
+    wrongAnswerText: "24",
+};
+
+describe("POST /api/error-items/:id/svg-animation", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.mockGetAppConfig.mockReturnValue({ prompts: { svgAnimation: "" } });
+        mocks.mockGetServerSession.mockResolvedValue({ user: { email: "kid@example.com" }, expires: "2099-01-01" });
+        mocks.mockResolveDataUser.mockResolvedValue({ id: "owner-1" });
+        mocks.mockErrorItem.findUnique.mockResolvedValue(ITEM);
+        mocks.mockErrorItem.update.mockResolvedValue({ id: "item-1" });
+    });
+
+    it("未登录 → 401，不查题、不调 AI", async () => {
+        mocks.mockResolveDataUser.mockResolvedValue(null);
+        const res = await POST(postReq(), ctx());
+        expect(res.status).toBe(401);
+        expect(mocks.mockErrorItem.findUnique).not.toHaveBeenCalled();
+        expect(mocks.mockGenerate).not.toHaveBeenCalled();
+    });
+
+    it("题目不存在 → 404；不属于当前数据主人 → 403；都不调 AI", async () => {
+        mocks.mockErrorItem.findUnique.mockResolvedValueOnce(null);
+        expect((await POST(postReq(), ctx())).status).toBe(404);
+        expect(mocks.mockGenerate).not.toHaveBeenCalled();
+
+        mocks.mockErrorItem.findUnique.mockResolvedValueOnce({ ...ITEM, userId: "someone-else" });
+        expect((await POST(postReq(), ctx())).status).toBe(403);
+        expect(mocks.mockGenerate).not.toHaveBeenCalled();
+    });
+
+    it("题目文字为空 → 400，不调 AI", async () => {
+        mocks.mockErrorItem.findUnique.mockResolvedValue({ ...ITEM, questionText: "   " });
+        const res = await POST(postReq(), ctx());
+        expect(res.status).toBe(400);
+        expect(mocks.mockGenerate).not.toHaveBeenCalled();
+    });
+
+    it("成功：用题目/答案/解析/错因调用生成，写入 svgAnimation 并返回", async () => {
+        mocks.mockGenerate.mockResolvedValue({ ok: true, svgAnimation: "<svg>动画</svg>" });
+        const res = await POST(postReq(), ctx());
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ svgAnimation: "<svg>动画</svg>" });
+        expect(mocks.mockGenerate).toHaveBeenCalledWith(
+            {
+                questionText: ITEM.questionText,
+                answerText: ITEM.answerText,
+                analysis: ITEM.analysis,
+                mistakeAnalysis: ITEM.mistakeAnalysis,
+                wrongAnswerText: ITEM.wrongAnswerText,
+            },
+            "",
+        );
+        expect(mocks.mockErrorItem.update).toHaveBeenCalledWith({
+            where: { id: "item-1" },
+            data: { svgAnimation: "<svg>动画</svg>" },
+        });
+    });
+
+    it("设置里的自定义提示词会传给生成服务", async () => {
+        mocks.mockGetAppConfig.mockReturnValue({ prompts: { svgAnimation: "我的提示词 {{question_text}}" } });
+        mocks.mockGenerate.mockResolvedValue({ ok: true, svgAnimation: "<svg>ok</svg>" });
+        await POST(postReq(), ctx());
+        expect(mocks.mockGenerate.mock.calls[0][1]).toBe("我的提示词 {{question_text}}");
+    });
+
+    it("AI 未返回有效 SVG → 400 且不写库；AI 报错 → 500 且不写库", async () => {
+        mocks.mockGenerate.mockResolvedValueOnce({ ok: false, reason: "invalid" });
+        const r1 = await POST(postReq(), ctx());
+        expect(r1.status).toBe(400);
+        expect((await r1.json()).message).toContain("没有返回有效的动画讲解");
+
+        mocks.mockGenerate.mockResolvedValueOnce({ ok: false, reason: "ai-error", message: "AI 接口返回 500" });
+        const r2 = await POST(postReq(), ctx());
+        expect(r2.status).toBe(500);
+        expect(mocks.mockErrorItem.update).not.toHaveBeenCalled();
+    });
+
+    it("同一道题生成中再次点击 → 409，只调一次 AI，不重复写库", async () => {
+        let resolveFirst!: (v: { ok: true; svgAnimation: string }) => void;
+        mocks.mockGenerate.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }));
+
+        const first = POST(postReq(), ctx());
+        await Promise.resolve();
+        await Promise.resolve();
+        const second = await POST(postReq(), ctx());
+        expect(second.status).toBe(409);
+        expect((await second.json()).message).toContain("正在生成");
+
+        resolveFirst({ ok: true, svgAnimation: "<svg>first</svg>" });
+        const firstRes = await first;
+        expect(firstRes.status).toBe(200);
+        expect(mocks.mockGenerate).toHaveBeenCalledTimes(1);
+        expect(mocks.mockErrorItem.update).toHaveBeenCalledTimes(1);
+
+        // 第一次完成后锁已释放：可以再生成（换一版）
+        mocks.mockGenerate.mockResolvedValueOnce({ ok: true, svgAnimation: "<svg>second</svg>" });
+        const third = await POST(postReq(), ctx());
+        expect(third.status).toBe(200);
+        expect(await third.json()).toEqual({ svgAnimation: "<svg>second</svg>" });
+    });
+});
+
+describe("DELETE /api/error-items/:id/svg-animation", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.mockGetServerSession.mockResolvedValue({ user: { email: "kid@example.com" }, expires: "2099-01-01" });
+        mocks.mockResolveDataUser.mockResolvedValue({ id: "owner-1" });
+        mocks.mockErrorItem.findUnique.mockResolvedValue(ITEM);
+        mocks.mockErrorItem.update.mockResolvedValue({ id: "item-1" });
+    });
+
+    it("成功删除：只把 svgAnimation 置空，不动别的字段", async () => {
+        const res = await DELETE(delReq(), ctx());
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ success: true });
+        expect(mocks.mockErrorItem.update).toHaveBeenCalledWith({
+            where: { id: "item-1" },
+            data: { svgAnimation: null },
+        });
+    });
+
+    it("未登录 401 / 不存在 404 / 非本人 403，均不写库", async () => {
+        mocks.mockResolveDataUser.mockResolvedValueOnce(null);
+        expect((await DELETE(delReq(), ctx())).status).toBe(401);
+
+        mocks.mockErrorItem.findUnique.mockResolvedValueOnce(null);
+        expect((await DELETE(delReq(), ctx())).status).toBe(404);
+
+        mocks.mockErrorItem.findUnique.mockResolvedValueOnce({ ...ITEM, userId: "other" });
+        expect((await DELETE(delReq(), ctx())).status).toBe(403);
+
+        expect(mocks.mockErrorItem.update).not.toHaveBeenCalled();
+    });
+});

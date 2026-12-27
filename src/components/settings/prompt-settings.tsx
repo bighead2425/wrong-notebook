@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AppConfig } from "@/types/api";
 import { DEFAULT_ANALYZE_TEMPLATE, DEFAULT_SIMILAR_TEMPLATE, DEFAULT_INSIGHTS_TEMPLATE } from "@/lib/ai/prompts";
 import { DEFAULT_STAGE2_TEMPLATE } from "@/lib/ai/two-stage";
+import { DEFAULT_SVG_ANIMATION_TEMPLATE } from "@/lib/ai/svg-animation-prompt";
 import { RotateCcw, AlertTriangle, Info } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 
@@ -18,9 +19,9 @@ import { useLanguage } from "@/contexts/LanguageContext";
  *   第二段（`stage2`）= 拿着候选节，纯文字挑一个。
  * 两者任务不同、改坏了的后果也不同，所以必须分开配置。
  */
-type PromptKind = 'analyze' | 'stage2' | 'similar' | 'insights';
+type PromptKind = 'analyze' | 'stage2' | 'similar' | 'insights' | 'svgAnimation';
 
-const KINDS: readonly PromptKind[] = ['analyze', 'stage2', 'similar', 'insights'] as const;
+const KINDS: readonly PromptKind[] = ['analyze', 'stage2', 'similar', 'insights', 'svgAnimation'] as const;
 
 interface PromptSettingsProps {
     config: AppConfig;
@@ -92,6 +93,7 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
         stage2: null,
         similar: null,
         insights: null,
+        svgAnimation: null,
     });
 
     const defaultValueOf = (type: PromptKind): string =>
@@ -101,7 +103,9 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
               ? DEFAULT_STAGE2_TEMPLATE
               : type === 'similar'
                 ? DEFAULT_SIMILAR_TEMPLATE
-                : DEFAULT_INSIGHTS_TEMPLATE;
+                : type === 'svgAnimation'
+                  ? DEFAULT_SVG_ANIMATION_TEMPLATE
+                  : DEFAULT_INSIGHTS_TEMPLATE;
 
     /**
      * 文本框里显示什么 —— **直接读 config，不留本地副本**。
@@ -125,7 +129,9 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
               ? "第二段（归位）提示词"
               : type === 'similar'
                 ? (t.settings?.prompts?.customSimilar || "Custom Similar Question Template")
-                : (t.settings?.prompts?.customInsights || "日积月累 · 整理提示词");
+                : type === 'svgAnimation'
+                  ? "动画讲解 · 生成提示词"
+                  : (t.settings?.prompts?.customInsights || "日积月累 · 整理提示词");
 
     const labelOf = (type: PromptKind): string =>
         type === 'analyze'
@@ -134,7 +140,9 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
               ? "第二段 · 归位"
               : type === 'similar'
                 ? (t.settings?.prompts?.similarTab || "Similar Question Prompt")
-                : (t.settings?.prompts?.insightsTab || "日积月累提示词");
+                : type === 'svgAnimation'
+                  ? "动画讲解提示词"
+                  : (t.settings?.prompts?.insightsTab || "日积月累提示词");
 
     /**
      * 【2026-10-27 改】「恢复默认」= **把默认全文抄回框里并存下来**。
@@ -176,6 +184,14 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
                 { name: 'original_question', description: v?.originalQuestion || "The full text of the original question." },
                 { name: 'knowledge_points', description: v?.knowledgePoints || "List of knowledge points to test." },
                 { name: 'language_instruction', description: v?.languageInstructionShort || "Language formatting instructions." },
+            ];
+        }
+        if (type === 'svgAnimation') {
+            return [
+                { name: 'question_text', description: "题目文字（题干）" },
+                { name: 'answer_text', description: "答案（可空）" },
+                { name: 'analysis', description: "解析（可空）" },
+                { name: 'mistake_context', description: "她的错因分析与错误解答原文（没有时是占位文字）" },
             ];
         }
         return [

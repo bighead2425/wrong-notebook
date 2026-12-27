@@ -238,3 +238,5 @@ npm run dev
 ## 📄 许可证
 
 MIT License
+
+部分功能的思路与实现参考了开源项目（MIT），出处与许可文本见 \`ACKNOWLEDGMENTS.md\`。

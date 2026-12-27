@@ -94,9 +94,17 @@ export interface AppConfig {
          * 占位符只有三个：{{subject}} {{case_text}} {{candidates}}
          */
         stage2?: string;
+        /**
+         * 【2026-12-27 动画讲解】错题详情页「动画讲解」的提示词。
+         * 空 = 用 `lib/ai/svg-animation-prompt.ts` 的 `DEFAULT_SVG_ANIMATION_TEMPLATE`。
+         * 占位符：{{question_text}} {{answer_text}} {{analysis}} {{mistake_context}}
+         */
+        svgAnimation?: string;
     };
     timeouts?: {
         analyze?: number; // 毫秒
+        /** 【2026-12-27】动画讲解生成超时（毫秒，默认 600000）；长输出 + 思考可能跑几分钟 */
+        svgAnimation?: number;
     };
     /**
      * 【2026-11-01 两段式】总开关。
@@ -270,9 +278,11 @@ const DEFAULT_CONFIG: AppConfig = {
         similar: '',
         insights: '',
         stage2: '',
+        svgAnimation: '',
     },
     timeouts: {
         analyze: 180000,
+        svgAnimation: 600000,
     },
     /**
      * 两段式：**默认打开**（2026-11-01 用户定）。

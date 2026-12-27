@@ -156,6 +156,11 @@ model ErrorItem {
   /// 那时前端那次请求的返回值已经不在了，不存下来就没法用。
   stage1Keywords String?
 
+  /// 【2026-12-27 动画讲解】AI 生成的 SVG 动画讲解（已净化；讲解稿与题目哈希嵌在
+  /// SVG 的 <metadata> 里）。NULL = 未生成。只在网页端显示，绝不进纸（红线 6）。
+  /// 与 margrop/wrong-notebook 的 svgAnimation 同名同义（只留中文/单语言）。
+  svgAnimation String?
+
   // New: many-to-many relation with KnowledgeTag
   tags KnowledgeTag[]
 

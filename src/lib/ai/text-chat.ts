@@ -34,11 +34,28 @@ export class TextChatError extends Error {
  * 正文为空"。OpenAI 分支已各自修过，这里抽成公共函数给 Azure / Gemini 用，
  * 以后新增 provider 也直接复用（预算 8192；空且 finish=length 时以 16384 重试一次）。
  */
+export interface ChatTextBudget {
+    /** 首次请求的 max_tokens；缺省 8192（保持老行为） */
+    initial?: number;
+    /** finish=length 时的重试预算；缺省 max(16384, initial × 2) */
+    retry?: number;
+    /**
+     * finish=length 时即使已有部分正文也重试一次（动画讲解这种长输出用：截断的 SVG 没法用，
+     * 不如直接升预算重来）。缺省 false：只有"正文为空且被截断"才重试。
+     */
+    retryTruncated?: boolean;
+}
+
 async function runWithBudget(
     once: (maxTokens: number) => Promise<{ text: string; finish: string }>,
+    budget: ChatTextBudget = {},
 ): Promise<string> {
-    let out = await once(8192);
-    if (!out.text && out.finish === 'length') out = await once(16384);
+    const initial = budget.initial ?? 8192;
+    const retry = budget.retry ?? Math.max(16384, initial * 2);
+    let out = await once(initial);
+    if (out.finish === 'length' && (!out.text || budget.retryTruncated)) {
+        out = await once(retry);
+    }
     if (!out.text) throw new TextChatError('AI 返回内容为空（思考占满了输出预算）');
     return out.text;
 }
@@ -51,8 +68,17 @@ export async function chatText(options: {
     system: string;
     user: string;
     timeoutMs?: number;
+    /** 【2026-12-27 动画讲解】按任务指定输出预算（不传 = 沿用 8192 / 16384 的老行为） */
+    maxTokens?: number;
+    retryMaxTokens?: number;
+    retryOnTruncated?: boolean;
 }): Promise<string> {
     const { system, user, timeoutMs = 120000 } = options;
+    const budget: ChatTextBudget = {
+        initial: options.maxTokens,
+        retry: options.retryMaxTokens,
+        retryTruncated: options.retryOnTruncated,
+    };
     const config = getAppConfig();
     const provider = config.aiProvider || 'openai';
 
@@ -122,10 +148,7 @@ export async function chatText(options: {
                 return { text, finish: ch?.finish_reason || '' };
             };
 
-            let out = await readOnce(8192);
-            if (!out.text && out.finish === 'length') out = await readOnce(16384);
-            if (!out.text) throw new TextChatError('AI 返回内容为空（思考占满了输出预算）');
-            return out.text;
+            return runWithBudget(readOnce, budget);
         }
 
         if (provider === 'azure') {
@@ -161,7 +184,7 @@ export async function chatText(options: {
                 };
                 const ch = j.choices?.[0];
                 return { text: ch?.message?.content || '', finish: ch?.finish_reason || '' };
-            });
+            }, budget);
         }
 
         // gemini
@@ -195,7 +218,7 @@ export async function chatText(options: {
             const c = j.candidates?.[0];
             const text = c?.content?.parts?.map((p) => p.text || '').join('') || '';
             return { text, finish: c?.finishReason === 'MAX_TOKENS' ? 'length' : (c?.finishReason || '') };
-        });
+        }, budget);
     } finally {
         clearTimeout(timer);
     }
