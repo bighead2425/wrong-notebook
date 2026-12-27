@@ -16,6 +16,7 @@ const logger = createLogger('api:error-items:svg-animation');
  *   用 AI 为这道题生成 SVG 动画讲解（覆盖旧的）。请求体忽略（不需要参数）。
  *   同一道题同一时刻只允许一个生成请求（内存防重，重复点返回 409）。
  *   AI 通常要 1~3 分钟：请求超时上限 600 秒；页面关掉服务端也会跑完并写库。
+ *   请求体可选 { feedback?: string }：点「换一版」时用户给的不满意原因（≤500 字），填进提示词 {{feedback}}。
  * DELETE /api/error-items/:id/svg-animation
  *   删除这道题已生成的动画讲解。
  *
@@ -45,7 +46,9 @@ async function findOwnedItem(id: string, userId: string) {
     return { item };
 }
 
-export async function POST(_req: Request, { params }: RouteContext) {
+const MAX_FEEDBACK_LENGTH = 500;
+
+export async function POST(req: Request, { params }: RouteContext) {
     const { id } = await params;
     const session = await getServerSession(authOptions);
     try {
@@ -66,6 +69,8 @@ export async function POST(_req: Request, { params }: RouteContext) {
         generating.add(key);
         try {
             const customTemplate = getAppConfig().prompts?.svgAnimation;
+            const body = (await req.json().catch(() => null)) as { feedback?: unknown } | null;
+            const feedback = typeof body?.feedback === 'string' ? body.feedback.trim().slice(0, MAX_FEEDBACK_LENGTH) : '';
             const result = await generateSvgAnimation(
                 {
                     questionText: item.questionText,
@@ -74,7 +79,7 @@ export async function POST(_req: Request, { params }: RouteContext) {
                     mistakeAnalysis: item.mistakeAnalysis,
                     wrongAnswerText: item.wrongAnswerText,
                 },
-                customTemplate,
+                { template: customTemplate, feedback },
             );
             if (!result.ok) {
                 if (result.reason === 'empty-question') return badRequest("题目文字为空，无法生成动画讲解");

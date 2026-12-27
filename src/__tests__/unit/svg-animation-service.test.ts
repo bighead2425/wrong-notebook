@@ -58,7 +58,7 @@ describe("generateSvgAnimation", () => {
 
     it("成功：预算给足（32768 / 65536）、超时用配置值、retryOnTruncated，并把来源哈希嵌进 SVG", async () => {
         mocks.mockChatText.mockResolvedValue(VALID);
-        const r = await generateSvgAnimation(FIELDS, "");
+        const r = await generateSvgAnimation(FIELDS, { template: "" });
         expect(r.ok).toBe(true);
         if (!r.ok) return;
         expect(r.svgAnimation).toContain('<metadata id="narration">');
@@ -75,6 +75,37 @@ describe("generateSvgAnimation", () => {
         );
         // 提示词里带上了错因（点子 A）
         expect(mocks.mockChatText.mock.calls[0][0].system).toContain("忘记除以 2");
+    });
+
+    it("换一版反馈填进提示词 {{feedback}}", async () => {
+        mocks.mockChatText.mockResolvedValue(VALID);
+        await generateSvgAnimation(FIELDS, { feedback: "画出界了；太挤" });
+        expect(mocks.mockChatText.mock.calls[0][0].system).toContain("画出界了；太挤");
+    });
+
+    it("版面检查发现问题 → 自动带问题清单修复一次，返回修复后的 SVG", async () => {
+        const BAD = VALID.replace('x2="400"', 'x2="870"');
+        expect(BAD).not.toBe(VALID);
+        const FIXED = VALID.replace("三角形的面积", "三角形面积（已修正）");
+        mocks.mockChatText.mockResolvedValueOnce(BAD).mockResolvedValueOnce(FIXED);
+        const r = await generateSvgAnimation(FIELDS);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(mocks.mockChatText).toHaveBeenCalledTimes(2);
+        expect(mocks.mockChatText.mock.calls[1][0].system).toContain("自动复查修复");
+        expect(mocks.mockChatText.mock.calls[1][0].system).toContain("画到了画布外");
+        expect(r.svgAnimation).toContain("已修正");
+        expect(getEmbeddedSourceHash(r.svgAnimation)).toBe(sourceHashOf(FIELDS));
+    });
+
+    it("修复调用失败 → 保留初稿照常返回（不让孩子空手而归）", async () => {
+        const BAD = VALID.replace('x2="400"', 'x2="870"');
+        mocks.mockChatText.mockResolvedValueOnce(BAD).mockRejectedValueOnce(new Error("repair boom"));
+        const r = await generateSvgAnimation(FIELDS);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.svgAnimation).toContain("<svg");
+        expect(mocks.mockChatText).toHaveBeenCalledTimes(2);
     });
 
     it("第一次输出不是有效 SVG → 自动再生成一次；第二次有效则成功", async () => {

@@ -13,7 +13,11 @@ import {
     sanitizeSvgAnimation,
     sourceHashOf,
 } from "@/lib/svg-animation";
-import { buildSvgAnimationPrompt, extractSvgAnimationTag } from "@/lib/ai/svg-animation-prompt";
+import {
+    buildSvgAnimationPrompt,
+    buildSvgAnimationRepairPrompt,
+    extractSvgAnimationTag,
+} from "@/lib/ai/svg-animation-prompt";
 
 const SAMPLE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
   <metadata id="narration">[{"begin":4,"text":"第二步：算面积"},{"begin":0,"text":"第一步：看底和高"}]</metadata>
@@ -210,16 +214,37 @@ describe("buildSvgAnimationPrompt", () => {
         expect(system).toContain("24");
         expect(system).toContain("<svg_animation>");
         expect(system).toContain('<metadata id="narration">');
-        expect(system).not.toMatch(/\{\{(question_text|answer_text|analysis|mistake_context)\}\}/);
+        expect(system).not.toMatch(/\{\{(question_text|answer_text|analysis|mistake_context|feedback)\}\}/);
         expect(user).toBeTruthy();
     });
 
-    it("没有错因时是占位文字；空字段有兜底；自定义模板优先", () => {
+    it("提示词含三档步骤/时长与版面安全区硬约束（提升画图稳定性）", () => {
+        const { system } = buildSvgAnimationPrompt({ questionText: "题" });
+        expect(system).toContain("简单题 2~4 步");
+        expect(system).toContain("复杂题（多问、多步推理、几何证明等）6~9 步");
+        expect(system).toContain("90 秒");
+        expect(system).toContain("x 在 30~770 之间、y 在 30~405 之间");
+        expect(system).toContain("y=420~500 整条只留给字幕");
+    });
+
+    it("没有错因时是占位文字；空字段有兜底；自定义模板优先；feedback 进提示词", () => {
         const { system } = buildSvgAnimationPrompt({ questionText: "题", answerText: null, analysis: "" });
         expect(system).toContain("（没有记录错因，按标准解法讲解即可）");
         expect(system).toContain("（无）");
-        const custom = buildSvgAnimationPrompt({ questionText: "自定义题目" }, "自定义模板：{{question_text}} / {{mistake_context}}");
+        expect(system).toContain("（无特别要求）");
+        const custom = buildSvgAnimationPrompt({ questionText: "自定义题目" }, "自定义模板：{{question_text}} / {{mistake_context}} / {{feedback}}", "画出界了；太挤");
         expect(custom.system).toContain("自定义模板：自定义题目");
         expect(custom.system).toContain("没有记录错因");
+        expect(custom.system).toContain("画出界了；太挤");
+    });
+
+    it("复查修复提示词：带上问题清单与初稿，要求保持步骤/时间不变", () => {
+        const repair = buildSvgAnimationRepairPrompt("基础提示词", SAMPLE, ["有线条画到了画布外：line(1,2→860,2)", "标注文字超出右边界"]);
+        expect(repair.system).toContain("基础提示词");
+        expect(repair.system).toContain("自动复查修复");
+        expect(repair.system).toContain("1. 有线条画到了画布外");
+        expect(repair.system).toContain("2. 标注文字超出右边界");
+        expect(repair.system).toContain(SAMPLE);
+        expect(repair.user).toContain("<svg_animation>");
     });
 });

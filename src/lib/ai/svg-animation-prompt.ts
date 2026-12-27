@@ -27,18 +27,25 @@ export const DEFAULT_SVG_ANIMATION_TEMPLATE = `【角色与核心任务 (ROLE AN
 {{mistake_context}}
 
 【动画要求】
-- 分 3~6 个步骤，每步 4~6 秒，总时长不超过 40 秒；动画只播放一遍，全部元素使用 fill="freeze"，结束时停在完整的解题结论画面。
+- 先判断题目的难度，自选篇幅（三档）：简单题 2~4 步、每步 4~6 秒、总长不超过 30 秒；普通题 3~6 步、每步 4~7 秒、总长不超过 45 秒；复杂题（多问、多步推理、几何证明等）6~9 步、每步 4~8 秒、总长不超过 75 秒（任何情况都不超过 90 秒）。动画只播放一遍，全部元素使用 fill="freeze"，结束时停在完整的解题结论画面。
+- 【版面硬约束】画布 800×500。所有图形与标注必须落在安全区：x 在 30~770 之间、y 在 30~405 之间；底部 y=420~500 整条只留给字幕（黑底或深色底通栏 rect + 白色/浅色文字），任何图形、算式、标注都不得画进这条区域。
+- 推荐布局：左侧 x=30~520 画图/线段图/表格，右侧 x=540~770 写算式与结论；先想好每个元素的坐标再写，坐标取整数。
+- 标注文字宽度按"字数 × 字号"估算（一个汉字约 1 个字号宽，数字/字母约 0.6 个字号宽）：放不下就减小字号、换行或缩短文字；文字不得超出安全区，也不要压在线条或图形上。
 - 如果上面给了「她的错因与当时的想法」，至少用一步专门讲她当时想岔的地方（先说清正确做法，再点出容易错在哪，语气亲切、不挖苦、不写"你怎么这么笨"一类评价）；没有错因时按标准解法讲。
-- 每一步在画面底部的字幕区显示该步的讲解文字（简体中文，每行不超过 24 个字，最多两行），进入下一步时替换为新字幕。
+- 每一步在画面底部字幕区显示该步的讲解文字（简体中文，每行不超过 24 个字，最多两行），进入下一步时替换为新字幕；字幕 begin 时间与讲解稿一致。
 - 动画中的全部文字（标题、标注、表头、字幕和结论）使用简体中文。
 - 画面与讲解同步：逐步画出辅助线、标出已知条件、高亮正在讲解的部分、移动或变换图形、写出关键算式。几何题按题目条件画图；非几何题用线段图、数轴、表格、示意图或算式推导等合适的形式。
 - 用 SMIL 动画（<animate>、<set>、<animateTransform>、<animateMotion>）实现，用 begin 属性按时间排列（如 begin="4s"）；需要先隐藏的元素设 opacity="0" 再用 <animate> 或 <set> 显示。
-- 公式不要用 LaTeX，用普通文字和 Unicode 符号（如 x²、√2、π、×、÷、≤、≥、∠、△、⊥、∥）。
+- 公式不要用 LaTeX，用普通文字和 Unicode 符号直接写进 <text>（如 x²、√2、π、×、÷、≤、≥、∠、△、⊥、∥）。
 - 输出一个完整的 <svg> 元素，包含 xmlns="http://www.w3.org/2000/svg" 和 viewBox="0 0 800 500"，第一个元素是铺满画面的白色背景 rect；文字用 <text>（font-family="sans-serif"，正文 font-size 18~22），线条为黑色，高亮可用红色 #e53935、蓝色 #1e88e5、绿色 #43a047。
 - 语音讲解稿：在 <svg> 开头放一个 <metadata id="narration">，内容为 JSON 数组，每个步骤一项 {"begin": 该步开始的秒数, "text": "朗读的讲解"}，begin 与该步字幕出现的时间一致；第一段 begin 为 0。讲解使用简体中文，口语化、比字幕更完整，按该步时长每秒约 4 个字（如 5 秒的步骤约 20 字）；符号写成读法（如"x 的平方""根号 2""角 ABC"），不要写 <、>、& 字符。
 - 只使用基本图形元素：line、polyline、polygon、rect、circle、ellipse、path、text、tspan、g、defs、marker、metadata 以及上述动画元素。
 - 代码保持精简：坐标取整数，相同样式放在 <g> 上统一设置，不要重复绘制相同的元素，整个 SVG 控制在 20000 个字符以内。
 - 严禁使用 <image>、<script>、<foreignObject>、外部链接、外部字体或事件属性。
+- 输出前自己检查一遍：所有坐标都在安全区内、没有图形压进底部字幕区、标注互不重叠、步骤时间与字幕/讲解稿一致。
+
+【本次修改要求 (FEEDBACK)】
+{{feedback}}
 
 【输出格式】
 只输出以下标签，不要用 Markdown 代码块包裹，不要输出其他内容：
@@ -79,6 +86,7 @@ export function buildMistakeContext(fields: SvgAnimationPromptFields): string {
 export function buildSvgAnimationPrompt(
     fields: SvgAnimationPromptFields,
     customTemplate?: string | null,
+    feedback?: string | null,
 ): { system: string; user: string } {
     const template = (customTemplate || '').trim() ? customTemplate! : DEFAULT_SVG_ANIMATION_TEMPLATE;
     const system = replaceVariables(template, {
@@ -86,6 +94,7 @@ export function buildSvgAnimationPrompt(
         answer_text: (fields.answerText || '').trim() || '（无）',
         analysis: (fields.analysis || '').trim() || '（无）',
         mistake_context: buildMistakeContext(fields),
+        feedback: (feedback || '').trim() || '（无特别要求）',
     }).trim();
     return { system, user: SVG_ANIMATION_REQUEST };
 }
@@ -99,4 +108,27 @@ export function extractSvgAnimationTag(raw: string): string {
     const close = raw.toLowerCase().lastIndexOf('</svg_animation>');
     if (close <= afterOpen) return raw;
     return raw.slice(afterOpen + 1, close);
+}
+
+
+/**
+ * 自动复查修复（2026-12-27 第二批改进）：版面检查发现越界/挤进字幕区/文字超宽时，
+ * 把问题清单和初稿交回模型只做修正（保持步骤、文字、时间不变）。最多调用一次。
+ */
+export function buildSvgAnimationRepairPrompt(
+    baseSystem: string,
+    svg: string,
+    issues: readonly string[],
+): { system: string; user: string } {
+    const list = issues.map((issue, i) => `${i + 1}. ${issue}`).join('\n');
+    const system = `${baseSystem}
+
+【自动复查修复 (LAYOUT FIX)】
+上面要求你制作的动画初稿已经生成，但自动版面检查发现了以下问题：
+${list}
+请只修正这些问题并重新输出完整的 <svg_animation>…</svg_animation>：解题步骤、文字内容与动画时间保持不变；把越界、重叠或过宽的元素移回安全区（x 30~770、y 30~405），底部 y=420~500 只留给字幕条，标注不要压线。不要解释，不要用 Markdown 代码块。
+
+【需要修复的初稿】
+${svg}`;
+    return { system, user: '请按上面的复查意见修复 SVG 动画，输出完整的 <svg_animation>。' };
 }
