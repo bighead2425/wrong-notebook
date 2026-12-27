@@ -113,6 +113,12 @@ export const LIST_ITEM_SCALARS = [
      */
     'tagStatus',
     'stage1Keywords',
+    /**
+     * 【2026-12-27 动画讲解】AI 生成的 SVG 动画讲解文本（可空，约 15~20KB/题）。
+     * 列表卡不用它，但按红线 16「新增 ErrorItem 标量字段必须登记」补在这里；
+     * 详情页走 /api/error-items/[id]（整行返回）直接拿到。
+     */
+    'svgAnimation',
     'createdAt',
     'updatedAt',
     'parentId',

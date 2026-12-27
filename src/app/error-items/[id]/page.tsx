@@ -12,6 +12,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { MdEditor } from "@/components/md-editor";
 import { TagInput } from "@/components/tag-input";
 import { TagPickerDialog } from "@/components/tag-picker-dialog";
+import { SvgAnimationExplainer } from "@/components/svg-animation-explainer";
+import { sourceHashOf } from "@/lib/svg-animation";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiClient } from "@/lib/api-client";
 import {
@@ -81,6 +83,8 @@ interface ErrorItemDetail {
     wrongAnswerText?: string | null;
     mistakeAnalysis?: string | null;
     mistakeStatus?: string | null;
+    /** 【2026-12-27 动画讲解】AI 生成的 SVG 动画讲解（可空）；只在网页端显示，不进纸 */
+    svgAnimation?: string | null;
     knowledgePoints: string; // 保留兼容旧数据
     tags: KnowledgeTag[]; // 新的标签关联
     /**
@@ -2090,6 +2094,17 @@ export default function ErrorDetailPage() {
                                 </div>
                             </CardContent>
                         </Card>
+
+                        {/* ===== 【2026-12-27 动画讲解】SVG 分步动画 + 字幕（只在网页端，绝不进纸）===== */}
+                        {item && (
+                            <SvgAnimationExplainer
+                                errorItemId={item.id}
+                                svgAnimation={item.svgAnimation}
+                                sourceHash={sourceHashOf(item)}
+                                hasQuestionText={Boolean(item.questionText?.trim())}
+                                onChange={(svg) => setItem((prev) => (prev ? { ...prev, svgAnimation: svg } : prev))}
+                            />
+                        )}
 
                         {/* ===== 【2026-10-10】关联题目（主题 / 附题）=====
                             他那天定的规矩：
