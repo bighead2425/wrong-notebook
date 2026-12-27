@@ -92,9 +92,10 @@ export function useSvgNarration({ segments, holdAnimation }: UseSvgNarrationOpti
         return () => synth.removeEventListener?.("voiceschanged", update);
     }, []);
 
-    // 读取记住的开关与语速（只在挂载时一次）
+    // 读取记住的开关与语速（只在挂载时一次）。
+    // 【2026-12-27 空空】默认带声音：点播放就该有语音；只有用户明确点过关闭（存了 "0"）才保持静音。
     useEffect(() => {
-        const savedEnabled = readStorage(ENABLED_KEY) === "1";
+        const savedEnabled = readStorage(ENABLED_KEY) !== "0";
         enabledRef.current = savedEnabled;
         if (savedEnabled) setEnabledState(true);
         const saved = Number(readStorage(RATE_KEY));
