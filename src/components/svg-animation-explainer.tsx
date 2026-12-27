@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Clapperboard, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,14 +14,25 @@ import { SvgAnimationPlayer } from "@/components/svg-animation-player";
 /**
  * 错题详情页「动画讲解」卡片（【2026-12-27】）。
  *
- * 状态：没有 → 虚线框 +「生成讲解」；有 → 播放器 +「重新生成 / 删除」；
- * 生成中显示已用秒数（AI 一般要 1~3 分钟；同题重复请求服务端返回 409）。
- * 题目/答案/解析/错因改过（与生成时的来源哈希不一致）⇒ 黄条提示「可能对不上，建议换一版」（点子 C）。
+ * 状态：没有 → 虚线框 +「生成讲解」；有 → 播放器 +「换一版 / 删除」；
+ * 生成中显示已用秒数。题目/答案/解析/错因改过（与生成时的来源哈希不一致）⇒ 黄条提示（点子 C）。
  * 只显示在网页，不进纸（红线 6）。
+ *
+ * 【2026-12-27 手机端生成报错修复】生成改为「启动即返回 + 轮询短请求」：
+ *  - POST 只登记后台任务并立即返回 202，不再保持一条 1~3 分钟的长连接（手机浏览器 / 飞牛 APP
+ *    切后台、锁屏、弱网空闲超时都会把长连接掐断，导致"报错但其实已经生成好"）；
+ *  - 每 2.5 秒 GET 一次状态（generating / done / error / idle）；
+ *  - 切后台/锁屏/刷新都没关系：服务端继续跑；回到页面（visibilitychange）立即查一次，
+ *    刷新页面若任务还在生成会自动接上轮询；另一台设备收到 409 也转为轮询而不是报错。
  */
 
-/** 前端等待上限：与服务端默认 600 秒超时对齐，略留余量 */
-const GENERATE_TIMEOUT_MS = 610_000;
+const START_TIMEOUT_MS = 30_000;
+const POLL_INTERVAL_MS = 2_500;
+const POLL_TIMEOUT_MS = 15_000;
+/** 轮询连续失败多少次才报错（约 20 秒） */
+const MAX_POLL_ERRORS = 8;
+/** 服务端说 idle 多少次算"任务丢了"（容器重启等） */
+const MAX_IDLE_POLLS = 2;
 
 interface SvgAnimationExplainerProps {
     errorItemId: string;
@@ -30,6 +41,17 @@ interface SvgAnimationExplainerProps {
     sourceHash: string;
     hasQuestionText: boolean;
     onChange: (svgAnimation: string | null) => void;
+}
+
+interface TtsSeed {
+    items?: { text: string; id: string; version: number }[];
+}
+
+interface JobStatusResponse {
+    state?: "generating" | "done" | "error" | "idle" | string;
+    svgAnimation?: string;
+    tts?: TtsSeed;
+    message?: string;
 }
 
 function formatElapsed(seconds: number): string {
@@ -58,12 +80,21 @@ export function SvgAnimationExplainer({
     const L = (zh: string, en: string) => (language === "zh" ? zh : en);
 
     const [generating, setGenerating] = useState(false);
+    const [polling, setPolling] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [elapsed, setElapsed] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const [feedbackOpen, setFeedbackOpen] = useState(false);
     const [reasons, setReasons] = useState<string[]>([]);
     const [feedbackText, setFeedbackText] = useState("");
+
+    const onChangeRef = useRef(onChange);
+    const pollErrorsRef = useRef(0);
+    const idlePollsRef = useRef(0);
+    const resumeCheckedRef = useRef<string | null>(null);
+    useEffect(() => {
+        onChangeRef.current = onChange;
+    });
 
     useEffect(() => {
         if (!generating) return;
@@ -72,13 +103,125 @@ export function SvgAnimationExplainer({
         return () => clearInterval(timer);
     }, [generating]);
 
-    // 切到别的题时清掉上一题的报错/反馈草稿
+    // 切到别的题时清掉上一题的报错/反馈草稿/生成状态
     useEffect(() => {
         setError(null);
         setFeedbackOpen(false);
         setReasons([]);
         setFeedbackText("");
+        setGenerating(false);
+        setPolling(false);
+        pollErrorsRef.current = 0;
+        idlePollsRef.current = 0;
     }, [errorItemId]);
+
+    const applyDone = (svg: string, tts?: TtsSeed) => {
+        // 生成时服务端已顺手合成好语音：把音频地址预热进内存表，点喇叭不再请求 TTS
+        if (tts?.items?.length) seedSpeechUrls(tts.items);
+        onChangeRef.current(svg);
+        setGenerating(false);
+        setPolling(false);
+        setError(null);
+        setReasons([]);
+        setFeedbackText("");
+    };
+
+    // 打开页面/刷新后：这道题还没动画时问一次服务端——若后台正在生成就自动接上进度，若已完成就直接显示
+    useEffect(() => {
+        if (svgAnimation) return;
+        if (resumeCheckedRef.current === errorItemId) return;
+        resumeCheckedRef.current = errorItemId;
+        let active = true;
+        apiClient.get<JobStatusResponse>(`/api/error-items/${errorItemId}/svg-animation`, { timeout: POLL_TIMEOUT_MS })
+            .then((res) => {
+                if (!active) return;
+                if (res?.state === "generating") {
+                    pollErrorsRef.current = 0;
+                    idlePollsRef.current = 0;
+                    setError(null);
+                    setGenerating(true);
+                    setPolling(true);
+                } else if (res?.state === "done" && res.svgAnimation) {
+                    applyDone(res.svgAnimation, res.tts);
+                }
+            })
+            .catch(() => undefined);
+        return () => {
+            active = false;
+        };
+    }, [errorItemId, svgAnimation]);
+
+    // 轮询后台任务状态（短请求；切后台/锁屏只是定时器变慢，回来时 visibilitychange 立即查一次）
+    useEffect(() => {
+        if (!polling) return;
+        let cancelled = false;
+        const poll = async () => {
+            try {
+                const res = await apiClient.get<JobStatusResponse>(`/api/error-items/${errorItemId}/svg-animation`, { timeout: POLL_TIMEOUT_MS });
+                if (cancelled) return;
+                if (res?.state === "done") {
+                    if (res.svgAnimation) {
+                        applyDone(res.svgAnimation, res.tts);
+                    } else {
+                        setGenerating(false);
+                        setPolling(false);
+                        setError(language === "zh" ? "AI 没有返回有效的动画讲解，请重试" : "AI did not return a valid animation, please try again");
+                    }
+                    return;
+                }
+                if (res?.state === "error") {
+                    setGenerating(false);
+                    setPolling(false);
+                    setError(res.message || (language === "zh" ? "生成动画讲解失败，请稍后重试" : "Failed to generate the animation, please try again later"));
+                    return;
+                }
+                if (res?.state === "idle") {
+                    idlePollsRef.current += 1;
+                    if (idlePollsRef.current >= MAX_IDLE_POLLS) {
+                        setGenerating(false);
+                        setPolling(false);
+                        setError(language === "zh"
+                            ? "生成任务中断了（服务可能刚重启）。可以重新点生成，或刷新页面看看是否已经生成好。"
+                            : "The generation task was interrupted (the server may have restarted). Try again or refresh to see if it finished.");
+                    }
+                    return;
+                }
+                // generating：一切正常
+                idlePollsRef.current = 0;
+                pollErrorsRef.current = 0;
+            } catch (err) {
+                if (cancelled) return;
+                // 偶发网络抖动不算失败（任务在服务端继续跑）；连续多次失败才提示
+                if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.status === 404)) {
+                    setGenerating(false);
+                    setPolling(false);
+                    setError(err.status === 404
+                        ? (language === "zh" ? "题目不存在或已被删除" : "Item not found")
+                        : (language === "zh" ? "登录状态失效，请重新登录后刷新" : "Session expired, please sign in again"));
+                    return;
+                }
+                pollErrorsRef.current += 1;
+                if (pollErrorsRef.current >= MAX_POLL_ERRORS) {
+                    setGenerating(false);
+                    setPolling(false);
+                    setError(language === "zh"
+                        ? "网络不稳定，暂时查不到生成进度；服务端可能仍在生成，稍后刷新页面查看。"
+                        : "Network unstable — the server may still be generating; refresh later to check.");
+                }
+            }
+        };
+        void poll();
+        const timer = setInterval(() => { void poll(); }, POLL_INTERVAL_MS);
+        const onVisible = () => {
+            if (document.visibilityState === "visible") void poll();
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+            document.removeEventListener("visibilitychange", onVisible);
+        };
+    }, [polling, errorItemId, language]);
 
     // 配了云端语音时生成完会顺带合成语音（多几秒），提示一下避免以为卡住
     const cloudHint = L("（配了云端语音时会一并合成语音）", " (cloud voice is synthesized too if configured)");
@@ -89,7 +232,7 @@ export function SvgAnimationExplainer({
     const messageOf = (err: unknown, fallback: string): string => {
         if (err instanceof ApiError) {
             const data = err.data as { message?: unknown } | null;
-            if (err.status === 408) return L("生成超时了，请稍后重试", "Generation timed out, please try again");
+            if (err.status === 408) return L("请求超时了，请稍后重试", "Request timed out, please try again");
             if (typeof data?.message === "string" && data.message) return data.message;
         }
         return fallback;
@@ -100,28 +243,29 @@ export function SvgAnimationExplainer({
         setFeedbackOpen(false);
         setGenerating(true);
         setError(null);
+        pollErrorsRef.current = 0;
+        idlePollsRef.current = 0;
         try {
-            const res = await apiClient.post<{
-                svgAnimation: string;
-                tts?: { items?: { text: string; id: string; version: number }[] };
-            }>(
+            // 只负责"启动任务"：服务端登记后立即返回（202 generating），不等 AI 生成完
+            const res = await apiClient.post<JobStatusResponse & { svgAnimation?: string }>(
                 `/api/error-items/${errorItemId}/svg-animation`,
                 feedback ? { feedback } : {},
-                { timeout: GENERATE_TIMEOUT_MS },
+                { timeout: START_TIMEOUT_MS },
             );
-            if (res?.svgAnimation) {
-                // 生成时服务端已顺手合成好语音：把音频地址预热进内存表，点喇叭不再请求 TTS
-                if (res.tts?.items?.length) seedSpeechUrls(res.tts.items);
-                onChange(res.svgAnimation);
-                setReasons([]);
-                setFeedbackText("");
-            } else {
-                setError(L("AI 没有返回有效的动画讲解，请重试", "AI did not return a valid animation, please try again"));
+            // 兼容一次性返回（防御性）
+            if (res?.svgAnimation && res.state !== "generating") {
+                applyDone(res.svgAnimation, res.tts);
+                return;
             }
+            setPolling(true);
         } catch (err) {
-            setError(messageOf(err, L("生成动画讲解失败，请稍后重试", "Failed to generate the animation, please try again later")));
-        } finally {
+            if (err instanceof ApiError && err.status === 409) {
+                // 另一台设备/上一次点击已在生成：直接进入轮询，不报错
+                setPolling(true);
+                return;
+            }
             setGenerating(false);
+            setError(messageOf(err, L("启动生成失败，请稍后重试", "Failed to start generation, please try again later")));
         }
     };
 
@@ -276,7 +420,7 @@ export function SvgAnimationExplainer({
                             {L(`已用 ${formatElapsed(elapsed)} · 一般需要 1~3 分钟，请不要重复点击${cloudHint}`, `${formatElapsed(elapsed)} elapsed · usually takes 1-3 minutes, please don't click repeatedly${cloudHint}`)}
                         </p>
                         <p className="text-[11px] text-muted-foreground">
-                            {L("即使离开本页，服务端也会继续生成并保存，回来后刷新即可看到。", "Generation continues on the server even if you leave this page; refresh later to see the result.")}
+                            {L("可以离开本页或锁屏，服务端会继续生成；回来自动显示结果（刷新也不会丢）。", "You can leave this page or lock the screen; generation continues on the server and will show up when you return (even after a refresh).")}
                         </p>
                     </div>
                 ) : svgAnimation ? (
