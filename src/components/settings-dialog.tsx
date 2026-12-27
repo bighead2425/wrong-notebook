@@ -29,6 +29,8 @@ import { frontendLogger } from "@/lib/frontend-logger";
 import { AppConfig, UserProfile, UpdateUserProfileRequest, OpenAIInstance } from "@/types/api";
 import { ModelSelector } from "@/components/ui/model-selector";
 import { PromptSettings } from "@/components/settings/prompt-settings";
+import { TtsSettings } from "@/components/settings/tts-settings";
+import type { TtsConfig } from "@/lib/tts/constants";
 import { AiGateGuard } from "@/components/settings/ai-gate";
 import { RestoreSettings } from "@/components/settings/restore-settings";
 import { ScanInboxSettings } from "@/components/settings/scan-inbox-settings";
@@ -658,6 +660,25 @@ export function SettingsDialog({
             setSelectedInstanceId(config.openai.activeInstanceId);
         }
     }, [config.openai?.activeInstanceId, selectedInstanceId]);
+
+    /** 【2026-12-27】TTS 配置局部更新（独立于通用 AI 模型） */
+    const updateTts = (patch: Partial<TtsConfig>) => {
+        setConfig((prev) => ({ ...prev, tts: { ...prev.tts, ...patch } }));
+    };
+
+    /** TTS 单独保存：不走通用 AI 的必填校验（只配语音也能存） */
+    const saveTtsSettings = async () => {
+        setSaving(true);
+        try {
+            await apiClient.post("/api/settings", config);
+            alert(t.settings?.messages?.saved || "Settings saved");
+        } catch (error) {
+            frontendLogger.error('[SettingsDialog]', 'Failed to save TTS settings', { error: error instanceof Error ? error.message : String(error) });
+            alert(t.settings?.messages?.saveFailed || "Failed to save");
+        } finally {
+            setSaving(false);
+        }
+    };
 
     const updatePrompts = (type: 'analyze' | 'stage2' | 'similar' | 'insights' | 'svgAnimation', value: string) => {
         setConfig(prev => ({
@@ -1721,6 +1742,7 @@ export function SettingsDialog({
                             </div>
                         )}
                         </AiGateGuard>
+                        <TtsSettings config={config} onUpdate={updateTts} onSave={saveTtsSettings} saving={saving} />
                     </TabsContent>
 
                     {/* Prompts Tab */}
