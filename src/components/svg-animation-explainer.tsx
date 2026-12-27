@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient, ApiError } from "@/lib/api-client";
 import { getEmbeddedSourceHash } from "@/lib/svg-animation";
+import { cn } from "@/lib/utils";
 import { SvgAnimationPlayer } from "@/components/svg-animation-player";
 
 /**
@@ -36,6 +37,15 @@ function formatElapsed(seconds: number): string {
     return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+/** 「换一版」时可勾选的常见不满意原因（写进提示词 {{feedback}}，让模型针对性改） */
+const FEEDBACK_REASONS = [
+    { key: "out", zh: "画出界了", en: "Drawing goes out of frame" },
+    { key: "crowded", zh: "太挤 / 重叠", en: "Too crowded / overlapping" },
+    { key: "wrong", zh: "讲错了", en: "Explanation is wrong" },
+    { key: "long", zh: "太长 / 太快", en: "Too long / too fast" },
+    { key: "subtitle", zh: "字幕看不清", en: "Subtitles unclear" },
+] as const;
+
 export function SvgAnimationExplainer({
     errorItemId,
     svgAnimation,
@@ -50,6 +60,9 @@ export function SvgAnimationExplainer({
     const [deleting, setDeleting] = useState(false);
     const [elapsed, setElapsed] = useState(0);
     const [error, setError] = useState<string | null>(null);
+    const [feedbackOpen, setFeedbackOpen] = useState(false);
+    const [reasons, setReasons] = useState<string[]>([]);
+    const [feedbackText, setFeedbackText] = useState("");
 
     useEffect(() => {
         if (!generating) return;
@@ -58,9 +71,12 @@ export function SvgAnimationExplainer({
         return () => clearInterval(timer);
     }, [generating]);
 
-    // 切到别的题时清掉上一题的报错/忙碌状态
+    // 切到别的题时清掉上一题的报错/反馈草稿
     useEffect(() => {
         setError(null);
+        setFeedbackOpen(false);
+        setReasons([]);
+        setFeedbackText("");
     }, [errorItemId]);
 
     const embeddedHash = svgAnimation ? getEmbeddedSourceHash(svgAnimation) : null;
@@ -76,26 +92,48 @@ export function SvgAnimationExplainer({
         return fallback;
     };
 
-    const handleGenerate = async () => {
+    const runGenerate = async (feedback: string) => {
         if (generating || deleting || !hasQuestionText) return;
-        if (svgAnimation && !window.confirm(L("重新生成会覆盖现有动画讲解，继续吗？", "Regenerate will overwrite the current explanation. Continue?"))) {
-            return;
-        }
+        setFeedbackOpen(false);
         setGenerating(true);
         setError(null);
         try {
             const res = await apiClient.post<{ svgAnimation: string }>(
                 `/api/error-items/${errorItemId}/svg-animation`,
-                {},
+                feedback ? { feedback } : {},
                 { timeout: GENERATE_TIMEOUT_MS },
             );
-            if (res?.svgAnimation) onChange(res.svgAnimation);
-            else setError(L("AI 没有返回有效的动画讲解，请重试", "AI did not return a valid animation, please try again"));
+            if (res?.svgAnimation) {
+                onChange(res.svgAnimation);
+                setReasons([]);
+                setFeedbackText("");
+            } else {
+                setError(L("AI 没有返回有效的动画讲解，请重试", "AI did not return a valid animation, please try again"));
+            }
         } catch (err) {
             setError(messageOf(err, L("生成动画讲解失败，请稍后重试", "Failed to generate the animation, please try again later")));
         } finally {
             setGenerating(false);
         }
+    };
+
+    /** 空状态第一次生成：直接开始 */
+    const handleFirstGenerate = () => { void runGenerate(""); };
+
+    /** 已有动画：点「换一版」先打开反馈面板（可不选不填直接重新生成） */
+    const openFeedback = () => {
+        if (busy || !hasQuestionText) return;
+        setError(null);
+        setFeedbackOpen(true);
+    };
+
+    const handleRegenerateSubmit = () => {
+        const fb = [...reasons, feedbackText.trim()].filter(Boolean).join("；").slice(0, 500);
+        void runGenerate(fb);
+    };
+
+    const toggleReason = (label: string) => {
+        setReasons((prev) => (prev.includes(label) ? prev.filter((x) => x !== label) : [...prev, label]));
     };
 
     const handleDelete = async () => {
@@ -129,7 +167,7 @@ export function SvgAnimationExplainer({
                                 variant="ghost"
                                 size="sm"
                                 className="h-8 gap-1 px-2 text-xs"
-                                onClick={handleGenerate}
+                                onClick={openFeedback}
                                 disabled={busy || !hasQuestionText}
                                 title={hasQuestionText ? undefined : L("题目文字为空，无法生成", "No question text")}
                             >
@@ -157,9 +195,66 @@ export function SvgAnimationExplainer({
                             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                             {L("题目或解析改过了，这份讲解可能对不上，建议换一版。", "The question or analysis has changed since this animation was made; consider regenerating it.")}
                         </span>
-                        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={handleGenerate} disabled={busy}>
+                        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={openFeedback} disabled={busy}>
                             {L("换一版", "Regenerate")}
                         </Button>
+                    </div>
+                )}
+
+                {feedbackOpen && !generating && svgAnimation && (
+                    <div className="space-y-2 rounded-xl border border-border/70 bg-background/40 p-3">
+                        <p className="text-xs font-medium">
+                            {L("哪里不满意？（可多选，可不填直接重新生成）", "What's wrong with it? (optional; pick any and regenerate)")}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                            {FEEDBACK_REASONS.map((r) => {
+                                const label = L(r.zh, r.en);
+                                const active = reasons.includes(label);
+                                return (
+                                    <button
+                                        key={r.key}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() => toggleReason(label)}
+                                        className={cn(
+                                            "rounded-full border px-2.5 py-1 text-xs transition-colors",
+                                            active
+                                                ? "border-brand bg-brand/10 text-brand"
+                                                : "border-border text-muted-foreground hover:bg-accent"
+                                        )}
+                                    >
+                                        {label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <textarea
+                            value={feedbackText}
+                            onChange={(e) => setFeedbackText(e.target.value.slice(0, 300))}
+                            rows={2}
+                            placeholder={L("也可以自己写一句，比如：辅助线画到右边框外了", "Or describe it, e.g. the auxiliary line goes past the right edge")}
+                            className="w-full resize-none rounded-lg border border-border/80 bg-background/70 px-2.5 py-1.5 text-xs leading-relaxed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        />
+                        <div className="flex flex-wrap gap-2">
+                            <Button
+                                size="sm"
+                                className="h-8 gap-1.5 rounded-lg bg-brand px-3 text-xs text-brand-foreground hover:bg-brand/90"
+                                onClick={handleRegenerateSubmit}
+                                disabled={busy}
+                            >
+                                {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                                {L("重新生成", "Regenerate")}
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 rounded-lg px-3 text-xs"
+                                onClick={() => setFeedbackOpen(false)}
+                                disabled={busy}
+                            >
+                                {L("取消", "Cancel")}
+                            </Button>
+                        </div>
                     </div>
                 )}
 
@@ -186,7 +281,7 @@ export function SvgAnimationExplainer({
                         <Button
                             size="sm"
                             className="h-9 gap-1.5 rounded-xl bg-brand px-4 text-brand-foreground hover:bg-brand/90"
-                            onClick={handleGenerate}
+                            onClick={handleFirstGenerate}
                             disabled={busy || !hasQuestionText}
                             title={hasQuestionText ? undefined : L("题目文字为空，无法生成", "No question text")}
                         >

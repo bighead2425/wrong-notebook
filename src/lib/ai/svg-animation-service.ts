@@ -6,16 +6,24 @@
  *  - 净化失败（模型偶尔吐半截/格式不对）再生成一次；
  *  - 若接口嫌 max_tokens 太大（400），自动降到 16384/24576 重试一轮；
  *  - 超时默认 600 秒（config.timeouts.svgAnimation 可调）。
+ *
+ * 版面复查（2026-12-27 第二批，空空反馈"画出框/位置大小不正常"）：
+ *  - 净化后的 SVG 先用确定性几何检查（`lintSvgAnimationLayout`）扫一遍：坐标越界、标注超宽、
+ *    图形挤进底部字幕区、总时长 > 90 秒、步骤 > 10 段；
+ *  - 发现问题时把"问题清单 + 初稿"交回模型做**一次**修复（保持步骤/文字/时间不变）；
+ *  - 修复失败就保留初稿（不让孩子空手而归）。
  */
 
 import { getAppConfig, getActiveOpenAIConfig } from "@/lib/config";
 import { chatText, TextChatError } from "@/lib/ai/text-chat";
 import {
     buildSvgAnimationPrompt,
+    buildSvgAnimationRepairPrompt,
     extractSvgAnimationTag,
     type SvgAnimationPromptFields,
 } from "@/lib/ai/svg-animation-prompt";
 import { embedSourceHash, sanitizeSvgAnimation, sourceHashOf } from "@/lib/svg-animation";
+import { lintSvgAnimationLayout } from "@/lib/svg-animation-layout";
 import { createLogger } from "@/lib/logger";
 
 const logger = createLogger('ai:svg-animation');
@@ -33,6 +41,13 @@ export type SvgAnimationFailureReason = 'empty-question' | 'invalid' | 'ai-error
 export type GenerateSvgAnimationResult =
     | { ok: true; svgAnimation: string }
     | { ok: false; reason: SvgAnimationFailureReason; message?: string };
+
+export interface GenerateSvgAnimationOptions {
+    /** 设置里的自定义提示词（空/不传 = 默认模板） */
+    template?: string | null;
+    /** 「换一版」时用户给的不满意原因（可空），填进 {{feedback}} */
+    feedback?: string | null;
+}
 
 /** 首轮输出预算：优先实例自己声明的上限，否则 32768（thinking 也吃这份预算，宁大勿小） */
 function initialBudget(): { initial: number; retry: number } {
@@ -64,11 +79,11 @@ function isBudgetRejected(error: unknown): boolean {
  */
 export async function generateSvgAnimation(
     fields: SvgAnimationPromptFields,
-    customTemplate?: string | null,
+    options: GenerateSvgAnimationOptions = {},
 ): Promise<GenerateSvgAnimationResult> {
     if (!(fields.questionText || '').trim()) return { ok: false, reason: 'empty-question' };
 
-    const prompt = buildSvgAnimationPrompt(fields, customTemplate);
+    const prompt = buildSvgAnimationPrompt(fields, options.template, options.feedback);
     const timeoutMs = getAppConfig().timeouts?.svgAnimation || DEFAULT_TIMEOUT_MS;
     const budget = initialBudget();
     const hash = sourceHashOf(fields);
@@ -76,6 +91,8 @@ export async function generateSvgAnimation(
     let invalidCount = 0;
     let lastAiError: unknown = null;
     let useFallbackBudget = false;
+    let accepted: string | null = null;
+    let acceptedMaxTokens = budget.initial;
 
     for (let attempt = 0; attempt < MAX_GENERATE_ATTEMPTS; attempt++) {
         const maxTokens = useFallbackBudget ? FALLBACK_BUDGET : budget.initial;
@@ -112,7 +129,9 @@ export async function generateSvgAnimation(
                 { ms: Date.now() - started, chars: raw.length, svgChars: svg.length, attempt, maxTokens },
                 'SVG animation generated',
             );
-            return { ok: true, svgAnimation: embedSourceHash(svg, hash) };
+            accepted = svg;
+            acceptedMaxTokens = maxTokens;
+            break;
         }
         invalidCount += 1;
         logger.warn(
@@ -121,10 +140,53 @@ export async function generateSvgAnimation(
         );
     }
 
-    if (invalidCount > 0) return { ok: false, reason: 'invalid' };
-    if (lastAiError instanceof Error && /abort|timeout/i.test(lastAiError.name + ' ' + lastAiError.message)) {
-        return { ok: false, reason: 'timeout', message: lastAiError.message };
+    if (!accepted) {
+        if (invalidCount > 0) return { ok: false, reason: 'invalid' };
+        if (lastAiError instanceof Error && /abort|timeout/i.test(lastAiError.name + ' ' + lastAiError.message)) {
+            return { ok: false, reason: 'timeout', message: lastAiError.message };
+        }
+        const message = lastAiError instanceof Error ? lastAiError.message : String(lastAiError ?? '');
+        return { ok: false, reason: 'ai-error', message };
     }
-    const message = lastAiError instanceof Error ? lastAiError.message : String(lastAiError ?? '');
-    return { ok: false, reason: 'ai-error', message };
+
+    // ---- 自动版面复查：有问题就让模型修一次（保持步骤/文字/时间不变） ----
+    let finalSvg = accepted;
+    const issues = lintSvgAnimationLayout(accepted);
+    if (issues.length > 0) {
+        const repairMax = useFallbackBudget ? FALLBACK_BUDGET : acceptedMaxTokens;
+        const repairRetryMax = useFallbackBudget
+            ? FALLBACK_RETRY_BUDGET
+            : Math.min(Math.max(acceptedMaxTokens * 2, budget.retry), 131072);
+        const repair = buildSvgAnimationRepairPrompt(prompt.system, accepted, issues);
+        const started = Date.now();
+        try {
+            const raw = await chatText({
+                system: repair.system,
+                user: repair.user,
+                timeoutMs,
+                maxTokens: repairMax,
+                retryMaxTokens: repairRetryMax,
+                retryOnTruncated: true,
+            });
+            const repaired = sanitizeSvgAnimation(extractSvgAnimationTag(raw));
+            if (repaired) {
+                const remaining = lintSvgAnimationLayout(repaired);
+                logger.info(
+                    { ms: Date.now() - started, issues: issues.length, remaining: remaining.length },
+                    'SVG animation layout repair applied',
+                );
+                finalSvg = repaired;
+            } else {
+                logger.warn({ ms: Date.now() - started, issues }, 'SVG animation layout repair returned invalid SVG, keep original');
+            }
+        } catch (error) {
+            // 修复失败不让孩子空手而归：保留初稿
+            logger.warn(
+                { error: error instanceof Error ? error.message : String(error), issues },
+                'SVG animation layout repair failed, keep original',
+            );
+        }
+    }
+
+    return { ok: true, svgAnimation: embedSourceHash(finalSvg, hash) };
 }

@@ -83,7 +83,7 @@ describe("POST /api/error-items/:id/svg-animation", () => {
                 mistakeAnalysis: ITEM.mistakeAnalysis,
                 wrongAnswerText: ITEM.wrongAnswerText,
             },
-            "",
+            { template: "", feedback: "" },
         );
         expect(mocks.mockErrorItem.update).toHaveBeenCalledWith({
             where: { id: "item-1" },
@@ -95,7 +95,25 @@ describe("POST /api/error-items/:id/svg-animation", () => {
         mocks.mockGetAppConfig.mockReturnValue({ prompts: { svgAnimation: "我的提示词 {{question_text}}" } });
         mocks.mockGenerate.mockResolvedValue({ ok: true, svgAnimation: "<svg>ok</svg>" });
         await POST(postReq(), ctx());
-        expect(mocks.mockGenerate.mock.calls[0][1]).toBe("我的提示词 {{question_text}}");
+        expect(mocks.mockGenerate.mock.calls[0][1]).toEqual({ template: "我的提示词 {{question_text}}", feedback: "" });
+    });
+
+    it("换一版带 feedback：去空白、超 500 字截断后传给生成服务", async () => {
+        mocks.mockGenerate.mockResolvedValue({ ok: true, svgAnimation: "<svg>ok</svg>" });
+        const long = "画" + "出".repeat(600);
+        await POST(new Request("http://localhost/api/error-items/item-1/svg-animation", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ feedback: `  画出界了  ` }),
+        }), ctx());
+        expect(mocks.mockGenerate.mock.calls[0][1]).toEqual({ template: "", feedback: "画出界了" });
+
+        await POST(new Request("http://localhost/api/error-items/item-1/svg-animation", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ feedback: long }),
+        }), ctx());
+        expect(mocks.mockGenerate.mock.calls[1][1].feedback.length).toBe(500);
     });
 
     it("AI 未返回有效 SVG → 400 且不写库；AI 报错 → 500 且不写库", async () => {
