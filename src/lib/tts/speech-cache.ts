@@ -14,8 +14,11 @@ import type { TtsProvider } from "./constants";
 
 const logger = createLogger('tts');
 
-/** 缓存总大小上限，超出时删除最早合成的文件 */
-const MAX_CACHE_BYTES = 500 * 1024 * 1024;
+/**
+ * 缓存总大小上限，超出时删除最早合成的文件（按文件修改时间，LRU 近似）。
+ * 【2026-12-27 空空】500MB 太小（约两百多段动画的语音）→ 提到 2GB（约八百段左右，按 40 秒动画约 2MB 估）。
+ */
+const MAX_CACHE_BYTES = 2 * 1024 * 1024 * 1024;
 /** 缓存内容的版本：协议或编码变化时递增，使旧缓存失效 */
 const CACHE_VERSION = 1;
 const SPEECH_ID_PATTERN = /^[a-f0-9]{64}$/;
