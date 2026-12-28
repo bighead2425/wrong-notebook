@@ -38,6 +38,8 @@ import { withBack } from "@/lib/back";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { ErrorItem } from "@/types/api";
 import { ErrorItemCard } from "@/components/error-item-card";
+import { SvgAnimationExplainer } from "@/components/svg-animation-explainer";
+import { sourceHashOf } from "@/lib/svg-animation";
 // 【2026-10-16 如如】「复习结果」换成**表格**（与详情页同一份组件）——出处 `docs\18` §4.2。
 // ⚠️ 这一屏既服务"扫深挖纸"（来源 = 单题扫描录入），也是"从卷页点加号进来"的落点；
 //    两种情况来源都是 `single_scan`（判据是"从哪个入口进来"，不靠码内容猜）。
@@ -320,6 +322,17 @@ export function ScanItemPanel({
                     L={L}
                 />
             </div>
+
+            {/* 【2026-12-28 空空】扫到的这道题下面也放「动画讲解」：
+                已有动画 → 直接显示播放器（默认带声音）；还没有 → 「生成讲解」按钮。
+                与详情页同一份组件（生成/轮询/换一版/删除/语音全部一致）。 */}
+            <SvgAnimationExplainer
+                errorItemId={item.id}
+                svgAnimation={item.svgAnimation}
+                sourceHash={sourceHashOf(item)}
+                hasQuestionText={Boolean(item.questionText?.trim())}
+                onChange={(svg) => setItem((prev) => (prev ? { ...prev, svgAnimation: svg } : prev))}
+            />
 
             {/* ===== "关联别的题"对话框 =====
                 【2026-10-12 他去掉了"搜题式关联"】这里原来有"题号里的几位 / 题干里的一个词"

@@ -74,6 +74,8 @@ export interface ErrorItem {
     analysis?: string | null;
     wrongAnswerText?: string | null;
     mistakeAnalysis?: string | null;
+    /** 【2026-12-27 动画讲解】AI 生成的 SVG 动画讲解（可空）；只在网页端显示，不进纸 */
+    svgAnimation?: string | null;
     mistakeStatus?: 'not_attempted' | 'wrong_attempt' | 'unknown' | string | null;
     knowledgePoints?: string | null;
 
