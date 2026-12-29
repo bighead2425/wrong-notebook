@@ -24,7 +24,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ErrorItem } from '@/types/api';
-import { parseCropRegions, planNetVersion, needsWipe, toPixelRects } from '@/lib/crop-regions';
+import { parseCropRegions, planNetVersion, needsWipe, toPixelRects, figurePrintEnabled } from '@/lib/crop-regions';
 import { beginImageWork } from '@/lib/print-image-readiness';
 
 type Prep = {
@@ -58,14 +58,18 @@ const FIGURE_MAX_PX = 1600;
 export function useFigureImages(item: ErrorItem): string[] {
     const raw = item.cropRegions ?? null;
     const src = item.originalImageUrl;
+    // 【2026-12-29 打印自带小图】详情页勾选框关掉（printFigure === false）时纸上一律不印橙框题图；
+    // 没有橙框的题本来 figures 就是空，不需要额外判断。
+    const disabled = !figurePrintEnabled(item.printFigure);
 
     const prep = useMemo<Prep | null>(() => {
+        if (disabled) return null;
         const regions = parseCropRegions(raw);
         if (!regions) return null;
         const plan = planNetVersion(regions);
         if (plan.figures.length === 0) return null;
         return { regions, figures: plan.figures, src };
-    }, [raw, src]);
+    }, [raw, src, disabled]);
 
     const [drawn, setDrawn] = useState<{ prep: Prep; urls: string[] } | null>(null);
 

@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import {
     clipCropBoxes,
     figuresForSplit,
+    hasFigureBox,
+    figurePrintEnabled,
     isFigureShapeSuspicious,
     suspiciousFigureRects,
     isScopeKind,
@@ -721,5 +723,23 @@ describe('题图 · 形状可疑（组卷体检）', () => {
 
     it('没有坐标 ⇒ 空数组（不是"可疑"，是"没有图"）', () => {
         expect(suspiciousFigureRects(null)).toEqual([]);
+    });
+});
+
+describe('打印自带小图 · 有没有橙框（hasFigureBox）', () => {
+    const base = { w: 152, h: 227 };
+
+    it('有橙框（figure）⇒ true；只有蓝框/红框/没有坐标 ⇒ false', () => {
+        expect(hasFigureBox({ base, boxes: [{ kind: 'figure', x: 10, y: 20, w: 30, h: 40 }] })).toBe(true);
+        expect(hasFigureBox({ base, boxes: [{ kind: 'handwriting', x: 10, y: 20, w: 30, h: 40 }] })).toBe(false);
+        expect(hasFigureBox({ base, boxes: [] })).toBe(false);
+        expect(hasFigureBox(null)).toBe(false);
+    });
+
+    it('打印开关：null/true 默认印，只有明确 false 才不印', () => {
+        expect(figurePrintEnabled(null)).toBe(true);
+        expect(figurePrintEnabled(undefined)).toBe(true);
+        expect(figurePrintEnabled(true)).toBe(true);
+        expect(figurePrintEnabled(false)).toBe(false);
     });
 });

@@ -24,8 +24,8 @@ vi.mock("@/lib/ai/text-chat", () => {
     return { chatText: mocks.mockChatText, TextChatError };
 });
 
-import { generateSvgAnimation } from "@/lib/ai/svg-animation-service";
-import { getEmbeddedSourceHash, sourceHashOf } from "@/lib/svg-animation";
+import { generateSvgAnimation, generateSvgNarration } from "@/lib/ai/svg-animation-service";
+import { getEmbeddedNarration, getEmbeddedSourceHash, sourceHashOf } from "@/lib/svg-animation";
 
 const FIELDS = {
     questionText: "求底 6 高 4 的三角形面积",
@@ -140,5 +140,75 @@ describe("generateSvgAnimation", () => {
         expect(r.ok).toBe(false);
         if (r.ok) return;
         expect(r.reason).toBe("timeout");
+    });
+});
+
+describe("generateSvgNarration（重写演讲稿）", () => {
+    const SVG_WITH_NARRATION = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><metadata id="source-hash">abcd1234</metadata><metadata id="narration">[{"begin":0,"text":"旧讲解"}]</metadata><rect width="800" height="500" fill="#ffffff"/></svg>';
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.mockGetAppConfig.mockReturnValue({ timeouts: { svgAnimation: 123456 }, prompts: {} });
+    });
+
+    it("成功：写回新讲解稿，画面与来源哈希不变；提示词带题目/错因且先去掉旧讲解稿", async () => {
+        mocks.mockChatText.mockResolvedValue('<narration>[{"begin":0,"text":"先画三角形"},{"begin":5,"text":"面积等于底乘高除以二"}]</narration>');
+        const r = await generateSvgNarration(FIELDS, SVG_WITH_NARRATION);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(getEmbeddedNarration(r.svgAnimation)).toEqual([
+            { begin: 0, text: "先画三角形" },
+            { begin: 5, text: "面积等于底乘高除以二" },
+        ]);
+        expect(getEmbeddedSourceHash(r.svgAnimation)).toBe("abcd1234");
+        expect(r.svgAnimation).toContain("<rect");
+        const call = mocks.mockChatText.mock.calls[0][0];
+        expect(call.system).not.toContain("旧讲解");
+        expect(call.system).toContain("忘记除以 2");
+        expect(call.system).toContain("<rect");
+        expect(call).toEqual(expect.objectContaining({
+            timeoutMs: 123456,
+            maxTokens: 8192,
+            retryMaxTokens: 16384,
+            retryOnTruncated: true,
+        }));
+        expect(mocks.mockChatText).toHaveBeenCalledTimes(1);
+    });
+
+    it("没包 <narration> 标签但给了 JSON 数组也能解析", async () => {
+        mocks.mockChatText.mockResolvedValue('[{"begin":0,"text":"讲解"}]');
+        const r = await generateSvgNarration(FIELDS, SVG_WITH_NARRATION);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(getEmbeddedNarration(r.svgAnimation)).toEqual([{ begin: 0, text: "讲解" }]);
+    });
+
+    it("输出不是有效讲解稿 → 重试一次，仍无效返回 invalid", async () => {
+        mocks.mockChatText.mockResolvedValue("我写不出来");
+        const r = await generateSvgNarration(FIELDS, SVG_WITH_NARRATION);
+        expect(r).toEqual({ ok: false, reason: "invalid" });
+        expect(mocks.mockChatText).toHaveBeenCalledTimes(2);
+    });
+
+    it("第一次无效第二次有效 → 成功", async () => {
+        mocks.mockChatText
+            .mockResolvedValueOnce("oops")
+            .mockResolvedValueOnce('<narration>[{"begin":0,"text":"好"}]</narration>');
+        const r = await generateSvgNarration(FIELDS, SVG_WITH_NARRATION);
+        expect(r.ok).toBe(true);
+        expect(mocks.mockChatText).toHaveBeenCalledTimes(2);
+    });
+
+    it("AI 报错 → ai-error；超时 → timeout，不重试", async () => {
+        mocks.mockChatText.mockRejectedValueOnce(new Error("AI 接口返回 500"));
+        const err = await generateSvgNarration(FIELDS, SVG_WITH_NARRATION);
+        expect(err).toMatchObject({ ok: false, reason: "ai-error" });
+        expect(mocks.mockChatText).toHaveBeenCalledTimes(1);
+
+        const abort = new Error("This operation was aborted");
+        abort.name = "AbortError";
+        mocks.mockChatText.mockRejectedValueOnce(abort);
+        const timeout = await generateSvgNarration(FIELDS, SVG_WITH_NARRATION);
+        expect(timeout).toMatchObject({ ok: false, reason: "timeout" });
     });
 });

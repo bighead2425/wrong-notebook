@@ -11,6 +11,8 @@
  * 输出约定：<svg_animation> 标签内一段完整 <svg>；讲解稿写在 <metadata id="narration"> JSON 数组里。
  */
 
+import { embedNarration, getSvgAnimationDuration } from '@/lib/svg-animation';
+
 export const DEFAULT_SVG_ANIMATION_TEMPLATE = `【角色与核心任务 (ROLE AND CORE TASK)】
 你是一位擅长用动画讲题的老师。请为下面这道题制作一段 SVG 动画讲解：按解题思路分步骤演示，让学生看完动画就能理解这道题怎么做。
 
@@ -106,6 +108,70 @@ export function extractSvgAnimationTag(raw: string): string {
     const afterOpen = raw.indexOf('>', open);
     if (afterOpen === -1) return raw;
     const close = raw.toLowerCase().lastIndexOf('</svg_animation>');
+    if (close <= afterOpen) return raw;
+    return raw.slice(afterOpen + 1, close);
+}
+
+/**
+ * 【2026-12-29 重写演讲稿】为已有动画重写语音讲解稿（画面不变，只换朗读文字）。
+ * 参考 margrop/wrong-notebook 的 DEFAULT_SVG_NARRATION_TEMPLATE（MIT）：把题目 + 现有动画交给模型，
+ * 按步骤时间点输出 <narration> JSON 数组；发之前先去掉旧讲解稿，避免模型照抄。
+ */
+export const DEFAULT_SVG_NARRATION_TEMPLATE = `【角色与核心任务 (ROLE AND CORE TASK)】
+你是一位擅长讲题的老师。下面是一道题和已经做好的 SVG 动画讲解（SMIL 动画{{duration_hint}}）。请为这段动画重写语音讲解稿：画面和字幕都不改，只重写每一步要朗读的讲解，让学生边看动画边听讲时更容易听懂。
+
+【题目内容 (QUESTION)】
+{{question_text}}
+
+【答案内容 (ANSWER)】
+{{answer_text}}
+
+【解析内容 (ANALYSIS)】
+{{analysis}}
+
+【她的错因与当时的想法 (MISTAKE)】
+{{mistake_context}}
+
+【SVG 动画 (ANIMATION)】
+{{svg_animation}}
+
+【讲解稿要求】
+- 根据动画中各元素的 begin 时间找出每一步的开始时间（通常是该步字幕出现的时间），每一步写一段，begin 与之一致，第一段 begin 为 0。
+- 必须与动画中的画面和字幕内容一致，不能讲画面里没有的步骤；口语化、比字幕更完整，按该步时长每秒约 4 个字（如 5 秒的步骤约 20 字）。
+- 如果上面给了「她的错因与当时的想法」，可以顺带点出容易错在哪，语气亲切、不挖苦；没有就按标准解法讲。
+- 符号写成读法（如"x 的平方""根号 2""角 ABC"），不要使用 LaTeX，不要写 <、>、& 字符。
+
+【输出格式】
+只输出以下标签，标签内是 JSON 数组，不要用 Markdown 代码块包裹，不要输出其他内容：
+
+<narration>
+[{"begin": 0, "text": "第一步的讲解"}, {"begin": 5, "text": "第二步的讲解"}]
+</narration>`;
+
+/** 重写演讲稿时随提示词发送的用户消息 */
+export const SVG_NARRATION_REQUEST = '请为上述动画重写语音讲解稿。';
+
+/** 组装重写演讲稿的提示词；已有讲解稿先去掉，避免模型照抄；时长按现有 SMIL 动画算 */
+export function buildSvgNarrationPrompt(fields: SvgAnimationPromptFields, svg: string): { system: string; user: string } {
+    const duration = Math.round(getSvgAnimationDuration(svg));
+    const system = replaceVariables(DEFAULT_SVG_NARRATION_TEMPLATE, {
+        duration_hint: duration > 0 ? `，总时长约 ${duration} 秒` : '',
+        question_text: (fields.questionText || '').trim() || '（无题目文字）',
+        answer_text: (fields.answerText || '').trim() || '（无）',
+        analysis: (fields.analysis || '').trim() || '（无）',
+        mistake_context: buildMistakeContext(fields),
+        svg_animation: embedNarration(svg, null),
+    }).trim();
+    return { system, user: SVG_NARRATION_REQUEST };
+}
+
+/** 从 AI 回复中取出 <narration> 的内容；没有标签时按原文交给解析器（它会找第一个 JSON 数组） */
+export function extractNarrationTag(raw: string): string {
+    const open = raw.search(/<narration\b[^>]*>/i);
+    if (open === -1) return raw;
+    const afterOpen = raw.indexOf('>', open);
+    if (afterOpen === -1) return raw;
+    const close = raw.toLowerCase().lastIndexOf('</narration>');
     if (close <= afterOpen) return raw;
     return raw.slice(afterOpen + 1, close);
 }

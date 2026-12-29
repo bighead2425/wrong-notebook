@@ -119,6 +119,11 @@ export const LIST_ITEM_SCALARS = [
      * 详情页走 /api/error-items/[id]（整行返回）直接拿到。
      */
     'svgAnimation',
+    /**
+     * 【2026-12-29 打印自带小图】打印时是否印橙框题图（NULL/true=印，false=不印）。
+     * 打印预览走列表接口取题，必须在这里登记才能传到打印卡片。
+     */
+    'printFigure',
     'createdAt',
     'updatedAt',
     'parentId',

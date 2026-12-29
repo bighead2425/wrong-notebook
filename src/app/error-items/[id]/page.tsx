@@ -14,6 +14,8 @@ import { TagInput } from "@/components/tag-input";
 import { TagPickerDialog } from "@/components/tag-picker-dialog";
 import { SvgAnimationExplainer } from "@/components/svg-animation-explainer";
 import { sourceHashOf } from "@/lib/svg-animation";
+import { hasFigureBox, parseCropRegions } from "@/lib/crop-regions";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiClient } from "@/lib/api-client";
 import {
@@ -85,6 +87,10 @@ interface ErrorItemDetail {
     mistakeStatus?: string | null;
     /** 【2026-12-27 动画讲解】AI 生成的 SVG 动画讲解（可空）；只在网页端显示，不进纸 */
     svgAnimation?: string | null;
+    /** 【2026-12-29 打印自带小图】打印时是否印橙框题图；null/true=印，false=不印 */
+    printFigure?: boolean | null;
+    /** 框坐标 JSON（含橙框=题图）；详情页据此判断有没有「自带小图」 */
+    cropRegions?: string | null;
     knowledgePoints: string; // 保留兼容旧数据
     tags: KnowledgeTag[]; // 新的标签关联
     /**
@@ -268,6 +274,7 @@ export default function ErrorDetailPage() {
     const [loading, setLoading] = useState(true);
     const [notesInput, setNotesInput] = useState("");
     const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);
+    const [printFigureBusy, setPrintFigureBusy] = useState(false);
     const [isEditingTags, setIsEditingTags] = useState(false);
     const [tagsInput, setTagsInput] = useState<string[]>([]);
     /**
@@ -812,6 +819,24 @@ export default function ErrorDetailPage() {
      * ⚠️ 成功后**必须整条刷新**：改「错因」可能让服务端自动派生「错题等级」，
      *    本地 setItem 对不齐 —— 这正是"派生+落定快照"的规矩，要以服务端为准。
      */
+    /**
+     * 【2026-12-29 打印自带小图】详情页原图旁勾选框：关掉后复练/积累/深挖/模仿纸都不再印橙框题图
+     * （题目文字里已经有 AI 转成表格/文字的内容时，不必再印原图）。没有橙框的题不显示勾选框。
+     */
+    const togglePrintFigure = async (checked: boolean) => {
+        if (!item || printFigureBusy) return;
+        setPrintFigureBusy(true);
+        try {
+            await apiClient.put(`/api/error-items/${item.id}`, { printFigure: checked });
+            setItem((prev) => (prev ? { ...prev, printFigure: checked } : prev));
+        } catch (error) {
+            console.error(error);
+            alert(L("保存失败，请重试", "Failed to save, please try again"));
+        } finally {
+            setPrintFigureBusy(false);
+        }
+    };
+
     const patchMetadata = async (patch: Record<string, unknown>) => {
         if (!item) return;
         try {
@@ -1467,9 +1492,29 @@ export default function ErrorDetailPage() {
                                             alt={t.detail.originalProblem || "Original Problem"}
                                             className="w-full rounded-lg border hover:border-primary/50 transition-colors"
                                         />
-                                        <p className="text-xs text-muted-foreground mt-1 text-center">
-                                            💡 {t.detail?.clickToEnlarge || 'Click to enlarge'}
-                                        </p>
+                                        <div className="mt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+                                            <p className="text-xs text-muted-foreground">
+                                                💡 {t.detail?.clickToEnlarge || 'Click to enlarge'}
+                                            </p>
+                                            {hasFigureBox(parseCropRegions(item.cropRegions ?? null)) && (
+                                                <label
+                                                    className="flex cursor-pointer select-none items-center gap-1.5 text-xs text-muted-foreground"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    title={L(
+                                                        "勾选后，打印复练纸/积累纸/深挖纸/模仿纸时会印上橙框圈出的题图；取消勾选则不印（网页上的原图不受影响）。",
+                                                        "When checked, the figure framed in orange is printed on paper; uncheck to omit it (the web image is unchanged).",
+                                                    )}
+                                                >
+                                                    <Checkbox
+                                                        checked={item.printFigure !== false}
+                                                        disabled={printFigureBusy}
+                                                        onCheckedChange={(value) => { void togglePrintFigure(value === true); }}
+                                                        aria-label={L("打印自带小图", "Print the original figure")}
+                                                    />
+                                                    {L("打印自带小图", "Print the original figure")}
+                                                </label>
+                                            )}
+                                        </div>
                                     </div>
                                 )}
 

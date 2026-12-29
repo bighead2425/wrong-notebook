@@ -19,10 +19,12 @@ import { chatText, TextChatError } from "@/lib/ai/text-chat";
 import {
     buildSvgAnimationPrompt,
     buildSvgAnimationRepairPrompt,
+    buildSvgNarrationPrompt,
+    extractNarrationTag,
     extractSvgAnimationTag,
     type SvgAnimationPromptFields,
 } from "@/lib/ai/svg-animation-prompt";
-import { embedSourceHash, sanitizeSvgAnimation, sourceHashOf } from "@/lib/svg-animation";
+import { embedNarration, embedSourceHash, parseNarration, sanitizeSvgAnimation, sourceHashOf } from "@/lib/svg-animation";
 import { lintSvgAnimationLayout } from "@/lib/svg-animation-layout";
 import { createLogger } from "@/lib/logger";
 
@@ -189,4 +191,74 @@ export async function generateSvgAnimation(
     }
 
     return { ok: true, svgAnimation: embedSourceHash(finalSvg, hash) };
+}
+
+/* ============================================================
+ * 【2026-12-29 重写演讲稿】为已有动画重写语音讲解稿（画面不变）
+ * ============================================================ */
+
+export type GenerateSvgNarrationResult =
+    | { ok: true; svgAnimation: string }
+    | { ok: false; reason: 'invalid' | 'ai-error' | 'timeout'; message?: string };
+
+const NARRATION_MAX_TOKENS = 8192;
+const NARRATION_RETRY_TOKENS = 16384;
+/** 讲解稿输出比整段动画短得多：最多让模型写两次 */
+const MAX_NARRATION_ATTEMPTS = 2;
+
+/**
+ * 重写已有动画的语音讲解稿：题目/答案/解析/错因 + 现有 SVG（去掉旧讲解稿）→ AI 输出 <narration> JSON →
+ * 解析校验后用 embedNarration 写回原 SVG（画面、来源哈希都不动）。绝不抛错，调用方按 reason 映射状态。
+ */
+export async function generateSvgNarration(
+    fields: SvgAnimationPromptFields,
+    svg: string,
+): Promise<GenerateSvgNarrationResult> {
+    const prompt = buildSvgNarrationPrompt(fields, svg);
+    const timeoutMs = getAppConfig().timeouts?.svgAnimation || DEFAULT_TIMEOUT_MS;
+    let invalidCount = 0;
+    let lastAiError: unknown = null;
+
+    for (let attempt = 0; attempt < MAX_NARRATION_ATTEMPTS; attempt++) {
+        const started = Date.now();
+        let raw: string;
+        try {
+            raw = await chatText({
+                system: prompt.system,
+                user: prompt.user,
+                timeoutMs,
+                maxTokens: NARRATION_MAX_TOKENS,
+                retryMaxTokens: NARRATION_RETRY_TOKENS,
+                retryOnTruncated: true,
+            });
+        } catch (error) {
+            lastAiError = error;
+            logger.error(
+                { error: error instanceof Error ? error.message : String(error), attempt },
+                'SVG narration AI call failed',
+            );
+            break;
+        }
+
+        const segments = parseNarration(extractNarrationTag(raw));
+        if (segments?.length) {
+            logger.info(
+                { ms: Date.now() - started, segments: segments.length, chars: raw.length, attempt },
+                'SVG narration generated',
+            );
+            return { ok: true, svgAnimation: embedNarration(svg, segments) };
+        }
+        invalidCount += 1;
+        logger.warn(
+            { ms: Date.now() - started, chars: raw.length, attempt, tail: raw.slice(-200) },
+            'SVG narration output was not a valid narration, will retry if attempts remain',
+        );
+    }
+
+    if (invalidCount > 0) return { ok: false, reason: 'invalid' };
+    if (lastAiError instanceof Error && /abort|timeout/i.test(lastAiError.name + ' ' + lastAiError.message)) {
+        return { ok: false, reason: 'timeout', message: lastAiError.message };
+    }
+    const message = lastAiError instanceof Error ? lastAiError.message : String(lastAiError ?? '');
+    return { ok: false, reason: 'ai-error', message };
 }
