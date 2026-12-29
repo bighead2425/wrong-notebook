@@ -307,10 +307,10 @@ describe('expectedQuad / frameAffinity —— "纸大概在框里"的先验（�
 
 
 describe('四角对准引导圆（2026-12-29）', () => {
-    it('半径 = 短边 5%（至少 8px）；圆完整落在画面内（留边 ≥ 半径）', () => {
-        expect(GUIDE_CIRCLE_RADIUS_RATIO).toBe(0.05);
-        expect(guideCircleRadius(800, 1422)).toBeCloseTo(40, 6);
-        expect(guideCircleRadius(1422, 800)).toBeCloseTo(40, 6);
+    it('半径 = 短边 6.5%（至少 8px）；圆完整落在画面内（留边 ≥ 半径）', () => {
+        expect(GUIDE_CIRCLE_RADIUS_RATIO).toBe(0.065);
+        expect(guideCircleRadius(800, 1422)).toBeCloseTo(52, 6);
+        expect(guideCircleRadius(1422, 800)).toBeCloseTo(52, 6);
         expect(guideCircleRadius(10, 10)).toBe(8);
         for (const [w, h] of [[800, 1067], [800, 1422], [1422, 800], [1080, 1920], [1920, 1080]]) {
             const b = guideBox(w, h);

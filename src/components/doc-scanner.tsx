@@ -882,6 +882,13 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
     /**
      * 抓帧。优先用 ImageCapture.takePhoto() 拿相机全分辨率静帧（比 video 流清晰），
      * 不支持时回退到 canvas 抓 video 当前帧。
+     *
+     * 【2026-12-29 修复】四角对准引导开着且已经认出纸边（liveCorners 有值）时，
+     * **直接用当前取景画面（video 帧）**，不再走 takePhoto：
+     * 手机上 takePhoto 常是 3:4（如 3072×4096），而预览流是 9:16（2160×3840）——
+     * 画幅一变 `presetFromLive` 只能丢弃预览定的四角、拍照后重找，结果看到框对了、
+     * 拍出来却换了个框。用同一帧抓图（2160×3840 也有 8MP，最终出图长边本来就只有 1920px）
+     * 就所见即所得，预览四角原样带进审核页。
      */
     const captureFrame = useCallback(async () => {
       const v = videoRef.current;
@@ -892,8 +899,9 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
       let w = v.videoWidth;
       let h = v.videoHeight;
 
+      const useLiveFrame = guideCirclesOn && liveOn && !!liveCorners;
       // @ts-ignore ImageCapture 尚未进入所有 TS DOM 类型
-      if (track && typeof window !== "undefined" && (window as any).ImageCapture) {
+      if (!useLiveFrame && track && typeof window !== "undefined" && (window as any).ImageCapture) {
         try {
           // @ts-ignore
           const cap = new (window as any).ImageCapture(track);
@@ -940,7 +948,7 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
       stopCamera();
       setShotSize(`实拍 ${w}×${h}（${((w * h) / 1e6).toFixed(1)}MP）`);
       loadImgAndReview(dataUrl, undefined, preset);
-    }, [loadImgAndReview, stopCamera, videoReady, liveOn, liveCorners, liveFrameSize]);
+    }, [loadImgAndReview, stopCamera, videoReady, liveOn, liveCorners, liveFrameSize, guideCirclesOn]);
 
     /** 渲染增强预览。用**预览尺寸**的 Mat，比全尺寸快 4 倍以上。 */
     const renderPreview = useCallback(

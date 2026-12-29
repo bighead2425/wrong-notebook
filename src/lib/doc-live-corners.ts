@@ -32,15 +32,19 @@ export const PAPER_RATIO = 1.414;
 
 /**
  * 参考框四周留边（占画面比例）—— 留一点边，别让角标贴到画面边缘外。
- * 【2026-12-29】0.03 → 0.065：四角要对齐「半透明对准圆」（半径=短边 5%），
- * 留边必须大于圆半径，圆才完整落在取景画面内（否则圆心离边只有 24px，圆一半被裁掉）。
+ * 【2026-12-29】0.03 → 0.075：四角要对齐「半透明对准圆」，留边必须大于圆半径，
+ * 圆才完整落在取景画面内；同时给用户留足对准空间（圆比最初版放大 30%）。
  */
-export const GUIDE_INSET = 0.065;
+export const GUIDE_INSET = 0.075;
 
-/** 四角引导圆半径（占画面短边比例）：直径约短边 10%，够宽容也不至于大到失去“对准”的意义 */
-export const GUIDE_CIRCLE_RADIUS_RATIO = 0.05;
+/**
+ * 四角引导圆半径（占画面短边比例）。
+ * 【2026-12-29 空空反馈】最初 0.05（短边 5%）对准有点难 → 放大到 6.5%：
+ * 直径约短边 13%，宽容度明显变大，同时仍要求把纸角放进对应圆里。
+ */
+export const GUIDE_CIRCLE_RADIUS_RATIO = 0.065;
 
-/** 引导圆半径（画面像素）：短边 × 5%，至少 8px（极小画面也有可点的圈） */
+/** 引导圆半径（画面像素）：短边 × 6.5%，至少 8px（极小画面也有可点的圈） */
 export function guideCircleRadius(frameW: number, frameH: number): number {
     return Math.max(8, Math.min(frameW, frameH) * GUIDE_CIRCLE_RADIUS_RATIO);
 }
