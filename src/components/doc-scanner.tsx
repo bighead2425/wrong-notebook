@@ -21,7 +21,8 @@ import {
   type EnhanceMode,
 } from "@/lib/doc-scan";
 import { Button } from "@/components/ui/button";
-import { CORNER_KEYS, guideBox, presetFromLive, settleCorners, toNormCorners } from "@/lib/doc-live-corners";
+import { CORNER_KEYS, guideBox, guideCircleRadius, presetFromLive, settleCorners, toNormCorners } from "@/lib/doc-live-corners";
+import { findGuidedCorners } from "@/lib/doc-guide-corners";
 import { Camera, Image as ImageIcon, RotateCcw, Check, Loader2 } from "lucide-react";
 
 export interface DocScannerHandle {
@@ -93,6 +94,10 @@ const TEXT = {
   liveFound: "已认到纸边，四角对齐即可拍",
   /** 【2026-10-09】估算档（琥珀）也显示 —— 文案要让它"敢拍"，而不是让它犹豫 */
   liveFoundLow: "已认到纸边（估算，可直接拍，拍完还能微调）",
+  /* 【2026-12-29】四角对准引导：基准线四角画半透明圆，只在圆附近找纸角，更快更省心 */
+  guideCircles: "四角对齐引导（把纸的四个角放进圆里）",
+  guideAlign: "把纸的四个角分别放进四个圆圈里…",
+  guideNeedLive: "打开上面的实时提示才会自动认纸边",
   /* 【2026-10-08】拍完的一句诊断 —— 把已有的置信档说人话，省掉"拍完才发现歪了" */
   diagHigh: "四角自动识别：准（可直接确认或微调）",
   diagLow: "四角是估算的，请看一眼并修正",
@@ -191,6 +196,8 @@ const LIVE_FRAMES = 3;
 
 /** 开关记忆的 localStorage key（不勾就永远不加载这一层，老路径一字不变） */
 const LIVE_CORNERS_KEY = "wn_doc_live_corners";
+/** 【2026-12-29】四角对准引导（默认开，只有明确关过存了 "0" 才不画圆/不走局部找角） */
+const GUIDE_CIRCLES_KEY = "wn_doc_guide_circles";
 
 /**
  * 【custom-v21】非高置信档允许把手拖出画面外的比例。
@@ -245,14 +252,24 @@ function LiveGuideOverlay({
   frameH,
   corners,
   confidence,
+  showCircles = false,
 }: {
   frameW: number;
   frameH: number;
   corners: Corners | null;
   confidence?: CornerConfidence | null;
+  /** 【2026-12-29】四角对准引导：在参考框四个尖角画半透明圆（圆心=基准角，半径=短边 5%） */
+  showCircles?: boolean;
 }) {
   const g = guideBox(frameW, frameH);
   const pct = (v: number) => `${(v * 100).toFixed(3)}%`;
+  const circleR = guideCircleRadius(frameW, frameH);
+  const guidePoints: [number, number][] = [
+    [g.x0, g.y0],
+    [g.x1, g.y0],
+    [g.x1, g.y1],
+    [g.x0, g.y1],
+  ];
   const guideColor = "rgba(255,255,255,0.55)";
   /**
    * 【2026-10-09】颜色 = 可信度（与审核页同一套语义）：
@@ -275,6 +292,25 @@ function LiveGuideOverlay({
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {/* 【2026-12-29】四角对齐引导圆：半透明，圆心正好压在基准线的四个尖角上；
+          用户把纸的四个角放进圆里，取景找角就只在圆附近找（见 lib/doc-guide-corners） */}
+      {showCircles &&
+        guidePoints.map(([px, py], i) => (
+          <div
+            key={`guide-circle-${i}`}
+            className="absolute rounded-full"
+            style={{
+              left: pct(px),
+              top: pct(py),
+              transform: "translate(-50%,-50%)",
+              width: `${((2 * circleR) / frameW) * 100}%`,
+              height: `${((2 * circleR) / frameH) * 100}%`,
+              background: "rgba(0,212,255,0.10)",
+              border: "1.5px solid rgba(0,212,255,0.75)",
+              boxShadow: "0 0 10px rgba(0,212,255,0.25)",
+            }}
+          />
+        ))}
       {/* 水平参考线：帮她把纸放平（歪没歪一眼能看出来） */}
       <div
         className="absolute left-0 right-0 top-1/2 border-t border-dashed"
@@ -418,6 +454,28 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
       setLiveOn(v);
       try {
         window.localStorage.setItem(LIVE_CORNERS_KEY, v ? "1" : "0");
+      } catch {
+        /* 隐私模式下写不进去，不影响本次使用 */
+      }
+    }, []);
+
+    /**
+     * 【2026-12-29 空空】四角对齐引导开关：默认开（只有明确关过才不勾）。
+     * 开 = 基准线尖角画四个半透明圆 + 取景找角先在四个圆附近局部找（失败自动回退全屏找角）。
+     */
+    const [guideCirclesOn, setGuideCirclesOn] = useState<boolean>(() => {
+      if (typeof window === "undefined") return true;
+      try {
+        return window.localStorage.getItem(GUIDE_CIRCLES_KEY) !== "0";
+      } catch {
+        return true;
+      }
+    });
+
+    const setGuideCirclesOnPersist = useCallback((v: boolean) => {
+      setGuideCirclesOn(v);
+      try {
+        window.localStorage.setItem(GUIDE_CIRCLES_KEY, v ? "1" : "0");
       } catch {
         /* 隐私模式下写不进去，不影响本次使用 */
       }
@@ -623,7 +681,12 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
             let mat: ReturnType<typeof imageToMat> | null = null;
             try {
               mat = imageToMat(cv, canvas);
-              const found = findPaperCorners(cv, mat);
+              // 【2026-12-29】引导模式：先只在四个引导圆附近局部找纸角（约 2~3ms/帧）；
+              // 认不全（纸角没放进圆、倾斜太大等）就回退到原来的全屏 findPaperCorners —— 最差等于现状
+              let found: ReturnType<typeof findPaperCorners> | null = guideCirclesOn
+                ? findGuidedCorners(cv, mat)
+                : null;
+              if (!found || !found.corners) found = findPaperCorners(cv, mat);
               /**
                * 【2026-10-09】high / low **都参与显示**（只排除 none）。
                * 颜色区分可信度，语义与审核页一致：青色=严格档确定，琥珀=降级链估算。
@@ -667,7 +730,7 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
         liveFramesRef.current = [];
         setLiveCorners(null);
       };
-    }, [open, mode, videoReady, liveOn]);
+    }, [open, mode, videoReady, liveOn, guideCirclesOn]);
 
     /** 把图片载入审核态，并自动找纸张四角 */
     const loadImgAndReview = useCallback(
@@ -1388,38 +1451,56 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
                   onCanPlay={() => setVideoReady(true)}
                   className="block h-auto max-h-[60vh] w-auto max-w-full rounded-lg bg-black"
                 />
-                {liveOn && liveFrameSize && (
+                {(liveOn || guideCirclesOn) && liveFrameSize && (
                   <LiveGuideOverlay
                     frameW={liveFrameSize.w}
                     frameH={liveFrameSize.h}
-                    corners={liveCorners}
-                    confidence={liveConfidence}
+                    corners={liveOn ? liveCorners : null}
+                    confidence={liveOn ? liveConfidence : null}
+                    showCircles={guideCirclesOn}
                   />
                 )}
               </div>
 
-              {/* 开关：只在取景页、默认关、记住上次选择。关掉 = 与老版本一字不差。 */}
-              <label className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={liveOn}
-                  onChange={(e) => setLiveOnPersist(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[#00D4FF]"
-                />
-                {TEXT.liveToggle}
-                {liveOn && (
-                  <span className="text-slate-500">
-                    ·{" "}
-                    {!liveCvReady
-                      ? TEXT.livePreparing
-                      : liveCorners
-                        ? liveConfidence === "low"
-                          ? TEXT.liveFoundLow
-                          : TEXT.liveFound
-                        : TEXT.liveSearching}
-                  </span>
-                )}
-              </label>
+              {/* 开关：只在取景页、记住上次选择。实时提示关掉 = 与老版本一字不差；
+                  四角对齐引导默认开（关掉 = 不画圆、不走局部找角） */}
+              <div className="flex flex-col items-center gap-1.5">
+                <label className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={liveOn}
+                    onChange={(e) => setLiveOnPersist(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#00D4FF]"
+                  />
+                  {TEXT.liveToggle}
+                  {liveOn && (
+                    <span className="text-slate-500">
+                      ·{" "}
+                      {!liveCvReady
+                        ? TEXT.livePreparing
+                        : liveCorners
+                          ? liveConfidence === "low"
+                            ? TEXT.liveFoundLow
+                            : TEXT.liveFound
+                          : guideCirclesOn
+                            ? TEXT.guideAlign
+                            : TEXT.liveSearching}
+                    </span>
+                  )}
+                </label>
+                <label className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={guideCirclesOn}
+                    onChange={(e) => setGuideCirclesOnPersist(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#00D4FF]"
+                  />
+                  {TEXT.guideCircles}
+                  {guideCirclesOn && !liveOn && (
+                    <span className="text-slate-500">· {TEXT.guideNeedLive}</span>
+                  )}
+                </label>
+              </div>
 
               {camError && (
                 <p className="text-red-400 text-sm text-center">{camError}</p>
