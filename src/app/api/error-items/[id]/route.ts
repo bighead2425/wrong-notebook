@@ -185,6 +185,8 @@ export async function PUT(
              * 只接受布尔值；非布尔当没传（改属性接口不替调用方做主）。
              */
             deepNudgeDismissed,
+            /** 【2026-12-29 打印自带小图】只接受布尔值；非布尔当没传（与其它可选字段同一规矩） */
+            printFigure,
         } = body;
 
         const errorItem = await prisma.errorItem.findUnique({
@@ -234,6 +236,7 @@ export async function PUT(
         // ⚠️ Q4/G6：wrongAnswerText 已弃用，保留列但**不再写入**（仅接收用于推算 mistakeStatus）
         if (mistakeAnalysis !== undefined) updateData.mistakeAnalysis = mistakeAnalysis || null;
         if (userNotes !== undefined) updateData.userNotes = userNotes || null;
+        if (typeof printFigure === 'boolean') updateData.printFigure = printFigure;
 
         /**
          * ⚠️⚠️【2026-10-16 **停止接受**】`reviewOutcomes` 不再允许由调用方写入。

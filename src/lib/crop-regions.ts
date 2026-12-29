@@ -509,6 +509,19 @@ export function planNetVersion(regions: CropRegions | null): NetVersionPlan {
     };
 }
 
+/** 这道题有没有橙框（题图）：没有橙框就没有「自带小图」，打印端与详情页共用这一判断 */
+export function hasFigureBox(regions: CropRegions | null): boolean {
+    return planNetVersion(regions).figures.length > 0;
+}
+
+/**
+ * 【2026-12-29 打印自带小图】该题打印时要不要印橙框题图：
+ * 只有明确保存过 false 才不印；null / undefined（老数据、没勾选过）= 印，保持原行为。
+ */
+export function figurePrintEnabled(printFigure: boolean | null | undefined): boolean {
+    return printFigure !== false;
+}
+
 /**
  * 净版需要涂白吗？
  * 没有蓝框（她压根没作答，特殊情况 3）或没有框时，原图本身就是净版 —— 别多此一举。

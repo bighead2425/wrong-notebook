@@ -76,6 +76,8 @@ export interface ErrorItem {
     mistakeAnalysis?: string | null;
     /** 【2026-12-27 动画讲解】AI 生成的 SVG 动画讲解（可空）；只在网页端显示，不进纸 */
     svgAnimation?: string | null;
+    /** 【2026-12-29 打印自带小图】打印时是否印橙框圈出的题图；null/true=印，false=不印 */
+    printFigure?: boolean | null;
     mistakeStatus?: 'not_attempted' | 'wrong_attempt' | 'unknown' | string | null;
     knowledgePoints?: string | null;
 

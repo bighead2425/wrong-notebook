@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Clapperboard, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, AudioLines, Clapperboard, Loader2, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient, ApiError } from "@/lib/api-client";
-import { getEmbeddedSourceHash } from "@/lib/svg-animation";
+import { getEmbeddedNarration, getEmbeddedSourceHash } from "@/lib/svg-animation";
 import { cn } from "@/lib/utils";
-import { seedSpeechUrls } from "@/lib/cloud-speech";
+import { getSpeechMode, seedSpeechUrls } from "@/lib/cloud-speech";
 import { SvgAnimationPlayer } from "@/components/svg-animation-player";
 
 /**
@@ -84,9 +84,30 @@ export function SvgAnimationExplainer({
     const [deleting, setDeleting] = useState(false);
     const [elapsed, setElapsed] = useState(0);
     const [error, setError] = useState<string | null>(null);
+    /** 正在跑的后台任务类型：整段重新生成 or 只重写演讲稿（两者共用同一套轮询/状态接口） */
+    const [jobKind, setJobKind] = useState<"animation" | "narration">("animation");
+    /** 云端语音已配置时才显示「重新生成语音」 */
+    const [cloudVoice, setCloudVoice] = useState(false);
+    const [voiceBusy, setVoiceBusy] = useState(false);
+    const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
     const [feedbackOpen, setFeedbackOpen] = useState(false);
     const [reasons, setReasons] = useState<string[]>([]);
     const [feedbackText, setFeedbackText] = useState("");
+
+    const narrationSegments = useMemo(
+        () => (svgAnimation ? getEmbeddedNarration(svgAnimation) : null),
+        [svgAnimation],
+    );
+
+    useEffect(() => {
+        let active = true;
+        getSpeechMode().then((mode) => {
+            if (active) setCloudVoice(mode === "cloud");
+        });
+        return () => {
+            active = false;
+        };
+    }, []);
 
     const onChangeRef = useRef(onChange);
     const pollErrorsRef = useRef(0);
@@ -109,6 +130,7 @@ export function SvgAnimationExplainer({
         setFeedbackOpen(false);
         setReasons([]);
         setFeedbackText("");
+        setVoiceNotice(null);
         setGenerating(false);
         setPolling(false);
         pollErrorsRef.current = 0;
@@ -122,6 +144,7 @@ export function SvgAnimationExplainer({
         setGenerating(false);
         setPolling(false);
         setError(null);
+        setVoiceNotice(null);
         setReasons([]);
         setFeedbackText("");
     };
@@ -227,7 +250,7 @@ export function SvgAnimationExplainer({
     const cloudHint = L("（配了云端语音时会一并合成语音）", " (cloud voice is synthesized too if configured)");
     const embeddedHash = svgAnimation ? getEmbeddedSourceHash(svgAnimation) : null;
     const outdated = Boolean(svgAnimation && embeddedHash && embeddedHash !== sourceHash);
-    const busy = generating || deleting;
+    const busy = generating || deleting || voiceBusy;
 
     const messageOf = (err: unknown, fallback: string): string => {
         if (err instanceof ApiError) {
@@ -240,7 +263,9 @@ export function SvgAnimationExplainer({
 
     const runGenerate = async (feedback: string) => {
         if (generating || deleting || !hasQuestionText) return;
+        setJobKind("animation");
         setFeedbackOpen(false);
+        setVoiceNotice(null);
         setGenerating(true);
         setError(null);
         pollErrorsRef.current = 0;
@@ -284,6 +309,67 @@ export function SvgAnimationExplainer({
         void runGenerate(fb);
     };
 
+    /** 【2026-12-29 重写演讲稿】画面不变，只让 AI 按现有动画重写语音讲解稿（成功后自动预热新语音） */
+    const runNarration = async () => {
+        if (busy || !svgAnimation) return;
+        setJobKind("narration");
+        setGenerating(true);
+        setError(null);
+        setVoiceNotice(null);
+        pollErrorsRef.current = 0;
+        idlePollsRef.current = 0;
+        try {
+            const res = await apiClient.post<JobStatusResponse & { svgAnimation?: string }>(
+                `/api/error-items/${errorItemId}/svg-animation/narration`,
+                {},
+                { timeout: START_TIMEOUT_MS },
+            );
+            if (res?.svgAnimation && res.state !== "generating") {
+                applyDone(res.svgAnimation, res.tts);
+                return;
+            }
+            setPolling(true);
+        } catch (err) {
+            if (err instanceof ApiError && err.status === 409) {
+                setPolling(true);
+                return;
+            }
+            setGenerating(false);
+            setError(messageOf(err, L("启动重写演讲稿失败，请稍后重试", "Failed to start rewriting the script, please try again later")));
+        }
+    };
+
+    /** 【2026-12-29 重新生成语音】忽略缓存重新合成全部段落的云端语音（仅云端语音模式显示） */
+    const handleRegenerateVoice = async () => {
+        if (voiceBusy || generating || deleting || !svgAnimation) return;
+        const texts = (narrationSegments ?? []).map((segment) => segment.text);
+        if (texts.length === 0) return;
+        setVoiceBusy(true);
+        setVoiceNotice(null);
+        setError(null);
+        try {
+            const res = await apiClient.post<{ items?: { id: string; version: number }[] }>(
+                "/api/tts/batch",
+                { texts, regenerate: true },
+                { timeout: 5 * 60 * 1000 },
+            );
+            const items = res?.items ?? [];
+            // 新语音版本号写回内存地址表：播放时直接取新音频（?v=新版本绕过浏览器缓存）
+            if (items.length === texts.length) {
+                seedSpeechUrls(items.map((item, index) => ({ text: texts[index], id: item.id, version: item.version })));
+            }
+            setVoiceNotice(L("语音已重新生成，点播放即用新语音。", "Voice regenerated; press play to hear the new voice."));
+        } catch (err) {
+            if (err instanceof ApiError && err.status === 409) {
+                setError(L("语音正在生成中，请稍候。", "Voice is already being generated, please wait."));
+            } else {
+                setError(messageOf(err, L("重新生成语音失败，请检查云端语音配置后重试", "Failed to regenerate voice; check the cloud voice settings and try again")));
+            }
+        } finally {
+            setVoiceBusy(false);
+        }
+    };
+
     const toggleReason = (label: string) => {
         setReasons((prev) => (prev.includes(label) ? prev.filter((x) => x !== label) : [...prev, label]));
     };
@@ -314,7 +400,31 @@ export function SvgAnimationExplainer({
                         {L("动画讲解", "Animated explanation")}
                     </CardTitle>
                     {svgAnimation && (
-                        <div className="flex items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 gap-1 px-2 text-xs"
+                                onClick={() => { void runNarration(); }}
+                                disabled={busy}
+                                title={L("让 AI 按当前动画重写语音讲解稿，画面不变", "Rewrite the voice script; the animation stays the same")}
+                            >
+                                {generating && jobKind === "narration" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <AudioLines className="h-3.5 w-3.5" />}
+                                {generating && jobKind === "narration" ? L("重写中…", "Rewriting…") : L("重写演讲稿", "Rewrite script")}
+                            </Button>
+                            {cloudVoice && !!narrationSegments?.length && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 gap-1 px-2 text-xs"
+                                    onClick={() => { void handleRegenerateVoice(); }}
+                                    disabled={busy}
+                                    title={L("忽略缓存，重新合成这个动画的云端语音（会消耗语音服务商额度）", "Synthesize the cloud voice again, ignoring the cache (uses your TTS quota)")}
+                                >
+                                    {voiceBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+                                    {voiceBusy ? L("合成中…", "Synthesizing…") : L("重新生成语音", "Regenerate voice")}
+                                </Button>
+                            )}
                             <Button
                                 variant="ghost"
                                 size="sm"
@@ -323,8 +433,8 @@ export function SvgAnimationExplainer({
                                 disabled={busy || !hasQuestionText}
                                 title={hasQuestionText ? undefined : L("题目文字为空，无法生成", "No question text")}
                             >
-                                {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                                {generating ? L("生成中…", "Generating…") : L("换一版", "Regenerate")}
+                                {generating && jobKind === "animation" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                                {generating && jobKind === "animation" ? L("生成中…", "Generating…") : L("换一版", "Regenerate")}
                             </Button>
                             <Button
                                 variant="ghost"
@@ -351,6 +461,12 @@ export function SvgAnimationExplainer({
                             {L("换一版", "Regenerate")}
                         </Button>
                     </div>
+                )}
+
+                {voiceNotice && !generating && (
+                    <p role="status" className="rounded-lg bg-brand/10 px-3 py-2 text-xs text-foreground">
+                        {voiceNotice}
+                    </p>
                 )}
 
                 {feedbackOpen && !generating && svgAnimation && (
@@ -414,13 +530,17 @@ export function SvgAnimationExplainer({
                     <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-10 text-center">
                         <Loader2 className="h-6 w-6 animate-spin text-brand" />
                         <p className="text-sm font-medium">
-                            {L("正在生成动画讲解…", "Generating animated explanation…")}
+                            {jobKind === "narration"
+                                ? L("正在重写演讲稿…", "Rewriting the voice script…")
+                                : L("正在生成动画讲解…", "Generating animated explanation…")}
                         </p>
                         <p className="text-xs tabular-nums text-muted-foreground">
-                            {L(`已用 ${formatElapsed(elapsed)} · 一般需要 1~3 分钟，请不要重复点击${cloudHint}`, `${formatElapsed(elapsed)} elapsed · usually takes 1-3 minutes, please don't click repeatedly${cloudHint}`)}
+                            {jobKind === "narration"
+                                ? L(`已用 ${formatElapsed(elapsed)} · 画面不变，只重写朗读文字`, `${formatElapsed(elapsed)} elapsed · the animation stays the same, only the script is rewritten`)
+                                : L(`已用 ${formatElapsed(elapsed)} · 一般需要 1~3 分钟，请不要重复点击${cloudHint}`, `${formatElapsed(elapsed)} elapsed · usually takes 1-3 minutes, please don't click repeatedly${cloudHint}`)}
                         </p>
                         <p className="text-[11px] text-muted-foreground">
-                            {L("可以离开本页或锁屏，服务端会继续生成；回来自动显示结果（刷新也不会丢）。", "You can leave this page or lock the screen; generation continues on the server and will show up when you return (even after a refresh).")}
+                            {L("可以离开本页或锁屏，服务端会继续处理；回来自动显示结果（刷新也不会丢）。", "You can leave this page or lock the screen; processing continues on the server and will show up when you return (even after a refresh).")}
                         </p>
                     </div>
                 ) : svgAnimation ? (

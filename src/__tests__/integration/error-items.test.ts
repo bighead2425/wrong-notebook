@@ -570,6 +570,31 @@ describe('/api/error-items', () => {
             expect(response.status).toBe(404);
             expect(data.message).toBe('Item not found');
         });
+
+        it('「打印自带小图」：只接受布尔值并写入 printFigure；非布尔当没传', async () => {
+            const existingItem = { id: 'error-item-1', userId: 'user-123' };
+            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(existingItem);
+            mocks.mockPrismaErrorItem.update.mockResolvedValue({ ...existingItem, printFigure: false });
+
+            const request = new Request('http://localhost/api/error-items/error-item-1', {
+                method: 'PUT',
+                body: JSON.stringify({ printFigure: false }),
+                headers: { 'Content-Type': 'application/json' },
+            });
+            const response = await PUT(request, { params: Promise.resolve({ id: 'error-item-1' }) });
+            expect(response.status).toBe(200);
+            const call = mocks.mockPrismaErrorItem.update.mock.calls.at(-1)?.[0];
+            expect(call?.data?.printFigure).toBe(false);
+
+            const badRequest = new Request('http://localhost/api/error-items/error-item-1', {
+                method: 'PUT',
+                body: JSON.stringify({ printFigure: 'no' }),
+                headers: { 'Content-Type': 'application/json' },
+            });
+            expect((await PUT(badRequest, { params: Promise.resolve({ id: 'error-item-1' }) })).status).toBe(200);
+            const secondCall = mocks.mockPrismaErrorItem.update.mock.calls.at(-1)?.[0];
+            expect(secondCall?.data).not.toHaveProperty('printFigure');
+        });
     });
 
     /* ==========================================================================

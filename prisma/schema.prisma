@@ -161,6 +161,10 @@ model ErrorItem {
   /// 与 margrop/wrong-notebook 的 svgAnimation 同名同义（只留中文/单语言）。
   svgAnimation String?
 
+  /// 【2026-12-29 打印自带小图】是否把橙框圈出的题图印到纸上（详情页原图下方勾选框）。
+  /// NULL 或 true = 印（默认，老数据保持原行为）；false = 不印。没橙框的题本来就没有题图。
+  printFigure Boolean?
+
   // New: many-to-many relation with KnowledgeTag
   tags KnowledgeTag[]
 
