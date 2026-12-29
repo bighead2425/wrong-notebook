@@ -666,6 +666,59 @@ function quadFromOtsu(
   return null;
 }
 
+/**
+ * 【2026-12-29】自动识别四角的内缩比例（朝四点几何中心缩 k）。
+ *
+ * 自动检测出的角常落在纸边外 1~3px 或压在纸边暗线上，透视时会把那一条桌面/阴影/黑线
+ * 一起采进成品（漂白后成灰边、黑白档成黑框）。朝中心缩 0.6%：1920px 长边成品每边约
+ * 收 5~6px，远小于作业纸页边距，不切正文。只对自动检测结果生效；用户手动拖过的角
+ * 不追加内缩（那是他定的精确位置）。来源参考 PageFix `shrink_corners`（MIT）。
+ */
+export const AUTO_CORNER_INSET = 0.006;
+
+/** 把四角朝几何中心缩 k（k=0 原样返回新对象，不修改入参） */
+export function insetCorners(corners: Corners, k: number = AUTO_CORNER_INSET): Corners {
+  const pts = [
+    corners.topLeftCorner,
+    corners.topRightCorner,
+    corners.bottomRightCorner,
+    corners.bottomLeftCorner,
+  ];
+  const cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4;
+  const cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4;
+  const f = 1 - k;
+  const move = (p: Corner): Corner => ({ x: cx + (p.x - cx) * f, y: cy + (p.y - cy) * f });
+  return {
+    topLeftCorner: move(corners.topLeftCorner),
+    topRightCorner: move(corners.topRightCorner),
+    bottomRightCorner: move(corners.bottomRightCorner),
+    bottomLeftCorner: move(corners.bottomLeftCorner),
+  };
+}
+
+/**
+ * 【2026-12-29 空空】纸张长宽比 √2:1（A/B 系列纸 1.414:1）。
+ * 拍摄角度不对时四角框出来的图会被压扁/拉长；勾选「按纸张比例拉伸」后，
+ * 保持长边不变、短边重算成 长边/√2，自动按当前画面比例选最接近的横版/竖版。
+ */
+export const PAPER_ASPECT_RATIO = Math.SQRT2;
+
+/**
+ * 把当前输出宽高拉伸到最接近的 √2 纸张比例：
+ *  - 当前比例 r = w/h；与横版 √2、竖版 1/√2 比，取绝对差更小的那个
+ *    （分界 r = (√2 + 1/√2)/2 ≈ 1.0607，r 大于等于它按横版、否则按竖版）；
+ *  - 长边保持不变（不额外放大），短边 = round(长边 / √2)，至少 1px。
+ */
+export function stretchToPaperSize(width: number, height: number): { width: number; height: number } {
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
+  const ratio = w / h;
+  const landscape = Math.abs(ratio - PAPER_ASPECT_RATIO) <= Math.abs(ratio - 1 / PAPER_ASPECT_RATIO);
+  const long = Math.max(w, h);
+  const short = Math.max(1, Math.round(long / PAPER_ASPECT_RATIO));
+  return landscape ? { width: long, height: short } : { width: short, height: long };
+}
+
 /** 降级链里的一个候选（rank 越小越优先，同 rank 取面积最大） */
 type Candidate = {
   pts: Corner[];
@@ -879,7 +932,8 @@ export function findPaperCorners(cv: any, srcMat: any): DetectResult {
       const mapped = best.pts.map((p) => ({ x: p.x * inv, y: p.y * inv }));
       const sorted = sortCorners(mapped);
       if (sorted) {
-        return { corners: sorted, confidence: best.confidence, stage: best.stage };
+        // 【2026-12-29】自动识别结果朝中心缩 0.6% 去纸边杂边（手动拖过的角不经过这里，不会二次内缩）
+        return { corners: insetCorners(sorted), confidence: best.confidence, stage: best.stage };
       }
     }
   } catch (e) {
@@ -934,13 +988,20 @@ export function warpFromMat(
   cv: any,
   srcMat: any,
   corners: Corners,
-  maxEdge: number = MAX_OUTPUT_EDGE
+  maxEdge: number = MAX_OUTPUT_EDGE,
+  opts?: { stretchToPaper?: boolean }
 ): { mat: any; width: number; height: number } {
   const { w, h } = quadSize(corners);
   // 不放大，只在超过上限时等比缩小——避免 v8 那样为了速度把图压小导致模糊
   const scale = Math.min(1, maxEdge / Math.max(w, h));
-  const dw = Math.max(1, Math.round(w * scale));
-  const dh = Math.max(1, Math.round(h * scale));
+  let dw = Math.max(1, Math.round(w * scale));
+  let dh = Math.max(1, Math.round(h * scale));
+  if (opts?.stretchToPaper) {
+    // 【2026-12-29】按 √2 纸张比例拉伸：长边不变、短边重算（透视映射目标矩形改宽高比）
+    const stretched = stretchToPaperSize(dw, dh);
+    dw = stretched.width;
+    dh = stretched.height;
+  }
 
   const srcPts = cv.matFromArray(4, 1, cv.CV_32FC2, [
     corners.topLeftCorner.x, corners.topLeftCorner.y,
