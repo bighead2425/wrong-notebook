@@ -70,6 +70,10 @@ const TEXT = {
   noPaperManual: "已按你拖出的四个角拉正。继续微调，或点「重拍」重新拍。",
   dragTip: "拖动图上的青色圆点可微调纸边",
   dragTipLow: "拖动图上的琥珀色圆点可微调纸边",
+  /* 【2026-12-29 空空】按 √2 纸张比例拉伸（默认不勾；勾了才改宽高比） */
+  stretchPaper: "按纸张比例（√2:1）拉伸",
+  stretchPaperHint: "拍歪被压扁/拉长时勾选，自动按横/竖取最接近的纸张比例",
+  stretchPaperDisabled: "当前没有按四角拉正（未识别且未拖角），无法拉伸",
   retake: "重拍",
   useOriginal: "用原图",
   useOriginalAgain: "再点一次用原图",
@@ -427,6 +431,8 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
     const [cvLoading, setCvLoading] = useState(false);
     // 默认「漂白」：底色干净最省墨，AI 识别率也最高
     const [enhance, setEnhance] = useState<EnhanceMode>("white");
+    // 【2026-12-29】按 √2 纸张比例拉伸（默认关；换图时复位）
+    const [stretchPaper, setStretchPaper] = useState(false);
     const [corners, setCorners] = useState<Corners | null>(null);
     /**
      * 【custom-v21】四角检测的置信档，取代原来的 detectFail 布尔量。
@@ -671,6 +677,7 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
         setCornerConfidence("none");
         setCorners(null);
         setManualWarp(false);
+        setStretchPaper(false);
         setCvError(null);
         setDragging(false);
         dragRef.current = null;
@@ -753,6 +760,7 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
       setVideoReady(false);
       setShotSize("");
       setEnhance("white");
+      setStretchPaper(false);
       setConfirmUseOriginal(false);
       setUseOrig(false);
       startCamera();
@@ -873,7 +881,7 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
 
     /** 渲染增强预览。用**预览尺寸**的 Mat，比全尺寸快 4 倍以上。 */
     const renderPreview = useCallback(
-      (modeNow: EnhanceMode, cs: Corners | null) => {
+      (modeNow: EnhanceMode, cs: Corners | null, stretch: boolean) => {
         const cv = cvRef.current;
         const pm = previewMatRef.current;
         const prev = previewRef.current;
@@ -887,7 +895,8 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
               cv,
               pm,
               scaleCorners(cs, previewScaleRef.current),
-              PREVIEW_EDGE
+              PREVIEW_EDGE,
+              { stretchToPaper: stretch }
             ).mat;
             ownBase = true;
           } else {
@@ -923,14 +932,14 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
       // 先让浏览器把「计算中」画出来，再干同步的 wasm 重活，否则提示根本来不及显示
       const t = setTimeout(() => {
         if (cancelled) return;
-        renderPreview(enhance, cornersActive ? corners : null);
+        renderPreview(enhance, cornersActive ? corners : null, stretchPaper);
         setPreviewBusy(false);
       }, 30);
       return () => {
         cancelled = true;
         clearTimeout(t);
       };
-    }, [mode, open, enhance, corners, cornersActive, dragging, renderPreview, imgEpoch]);
+    }, [mode, open, enhance, corners, cornersActive, dragging, renderPreview, imgEpoch, stretchPaper]);
 
     /** 画左侧底图，并把显示尺寸设为容器宽度（custom-v18 锁死 300px 的修复） */
     useEffect(() => {
@@ -1233,7 +1242,9 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
           } else {
             const fm = fullMatRef.current;
             if (fm && corners && cornersActive) {
-              const warped = warpFromMat(cv, fm, corners, MAX_OUTPUT_EDGE).mat;
+              const warped = warpFromMat(cv, fm, corners, MAX_OUTPUT_EDGE, {
+                stretchToPaper: stretchPaper,
+              }).mat;
               out = enhanceMat(cv, warped, enhance);
               warped.delete();
             } else if (fm) {
@@ -1277,7 +1288,7 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
           setBusy(false);
         }
       },
-      [corners, cornersActive, enhance, onScanComplete, closeAll, burstMode, onBurstShot, startCamera]
+      [corners, cornersActive, enhance, stretchPaper, onScanComplete, closeAll, burstMode, onBurstShot, startCamera]
     );
 
     /** 「用原图」二次确认：避免误触丢掉自动拉正与美化（蓝图 #5 要求） */
@@ -1514,6 +1525,28 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
                     {ENHANCE_LABEL[m]}
                   </Button>
                 ))}
+              </div>
+
+              {/* 【2026-12-29 空空】按 √2 纸张比例拉伸（单选项，默认不勾；换图自动取消） */}
+              <div className="flex justify-center">
+                <label
+                  title={cornersActive ? TEXT.stretchPaperHint : TEXT.stretchPaperDisabled}
+                  className={`flex max-w-full cursor-pointer flex-wrap items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs ${
+                    cornersActive
+                      ? "border-[#00D4FF]/40 text-slate-200"
+                      : "cursor-not-allowed border-slate-700 text-slate-500"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={stretchPaper}
+                    disabled={!cornersActive || busy}
+                    onChange={(e) => setStretchPaper(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#00D4FF]"
+                  />
+                  <span>{TEXT.stretchPaper}</span>
+                  <span className="text-slate-500">{TEXT.stretchPaperHint}</span>
+                </label>
               </div>
 
               {busy && (
