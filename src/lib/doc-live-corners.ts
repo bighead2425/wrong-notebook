@@ -30,8 +30,31 @@ export const CORNER_KEYS = [
 /** A/B 系列纸张的长宽比（A3 / A4 / B5 都是 √2 系列，B5 实际 1.42，取 1.414 足够） */
 export const PAPER_RATIO = 1.414;
 
-/** 参考框四周留边（占画面比例）—— 留一点边，别让角标贴到画面边缘外 */
-export const GUIDE_INSET = 0.03;
+/**
+ * 参考框四周留边（占画面比例）—— 留一点边，别让角标贴到画面边缘外。
+ * 【2026-12-29】0.03 → 0.065：四角要对齐「半透明对准圆」（半径=短边 5%），
+ * 留边必须大于圆半径，圆才完整落在取景画面内（否则圆心离边只有 24px，圆一半被裁掉）。
+ */
+export const GUIDE_INSET = 0.065;
+
+/** 四角引导圆半径（占画面短边比例）：直径约短边 10%，够宽容也不至于大到失去“对准”的意义 */
+export const GUIDE_CIRCLE_RADIUS_RATIO = 0.05;
+
+/** 引导圆半径（画面像素）：短边 × 5%，至少 8px（极小画面也有可点的圈） */
+export function guideCircleRadius(frameW: number, frameH: number): number {
+    return Math.max(8, Math.min(frameW, frameH) * GUIDE_CIRCLE_RADIUS_RATIO);
+}
+
+/** 参考框四个角点（画面像素坐标），顺序 左上 / 右上 / 右下 / 左下；引导圆圆心 = 这四个点 */
+export function guideCornerPoints(frameW: number, frameH: number): Corner[] {
+    const b = guideBox(frameW, frameH);
+    return [
+        { x: b.x0 * frameW, y: b.y0 * frameH },
+        { x: b.x1 * frameW, y: b.y0 * frameH },
+        { x: b.x1 * frameW, y: b.y1 * frameH },
+        { x: b.x0 * frameW, y: b.y1 * frameH },
+    ];
+}
 
 /** 判稳阈值：每帧与"这几帧的平均值"相比，最大角点位移不得超过这个比例（归一化） */
 export const LIVE_SETTLE_TOL = 0.02;

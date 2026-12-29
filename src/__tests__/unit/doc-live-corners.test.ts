@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
     CORNER_KEYS,
+    GUIDE_CIRCLE_RADIUS_RATIO,
     GUIDE_INSET,
     PAPER_RATIO,
+    guideCircleRadius,
+    guideCornerPoints,
     expectedQuad,
     frameAffinity,
     guideBox,
@@ -299,5 +302,32 @@ describe('expectedQuad / frameAffinity —— "纸大概在框里"的先验（�
         expect(frameAffinity([], FW, FH)).toBe(0);
         expect(frameAffinity(expectedQuad(FW, FH).slice(0, 3), FW, FH)).toBe(0);
         expect(frameAffinity(expectedQuad(FW, FH), 0, 0)).toBe(0);
+    });
+});
+
+
+describe('四角对准引导圆（2026-12-29）', () => {
+    it('半径 = 短边 5%（至少 8px）；圆完整落在画面内（留边 ≥ 半径）', () => {
+        expect(GUIDE_CIRCLE_RADIUS_RATIO).toBe(0.05);
+        expect(guideCircleRadius(800, 1422)).toBeCloseTo(40, 6);
+        expect(guideCircleRadius(1422, 800)).toBeCloseTo(40, 6);
+        expect(guideCircleRadius(10, 10)).toBe(8);
+        for (const [w, h] of [[800, 1067], [800, 1422], [1422, 800], [1080, 1920], [1920, 1080]]) {
+            const b = guideBox(w, h);
+            const r = guideCircleRadius(w, h);
+            const margins = [b.x0 * w, (1 - b.x1) * w, b.y0 * h, (1 - b.y1) * h];
+            expect(r).toBeLessThanOrEqual(Math.min(...margins) + 1e-6);
+        }
+    });
+
+    it('guideCornerPoints 顺序为 左上/右上/右下/左下，与参考框四角一致', () => {
+        const w = 800, h = 1422;
+        const [tl, tr, br, bl] = guideCornerPoints(w, h);
+        const b = guideBox(w, h);
+        expect(tl.x).toBeCloseTo(b.x0 * w, 6);
+        expect(tl.y).toBeCloseTo(b.y0 * h, 6);
+        expect(tr.x).toBeCloseTo(b.x1 * w, 6);
+        expect(br.y).toBeCloseTo(b.y1 * h, 6);
+        expect(bl.x).toBeCloseTo(b.x0 * w, 6);
     });
 });
