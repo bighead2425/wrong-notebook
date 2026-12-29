@@ -97,7 +97,9 @@ const TEXT = {
   /* 【2026-12-29】四角对准引导：基准线四角画半透明圆，只在圆附近找纸角，更快更省心 */
   guideCircles: "四角对齐引导（把纸的四个角放进圆里）",
   guideAlign: "把纸的四个角分别放进四个圆圈里…",
-  guideNeedLive: "打开上面的实时提示才会自动认纸边",
+  guideTakesOver: "（四角对齐引导开启时由引导接管，此项不生效）",
+  guideAligned: "四角已对准，可直接拍",
+  guideEstimated: "已画出框（估算），可拍后微调",
   /* 【2026-10-08】拍完的一句诊断 —— 把已有的置信档说人话，省掉"拍完才发现歪了" */
   diagHigh: "四角自动识别：准（可直接确认或微调）",
   diagLow: "四角是估算的，请看一眼并修正",
@@ -628,7 +630,7 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
      *   ③ **Mat 立刻释放**：这个项目为 Mat 泄漏吃过亏（4K 图一帧就几十 MB）。
      */
     useEffect(() => {
-      if (!open || mode !== "camera" || !videoReady || !liveOn) {
+      if (!open || mode !== "camera" || !videoReady || (!liveOn && !guideCirclesOn)) {
         // 关掉/离开时把显示清干净，别让上一帧的框留在画面上
         liveFramesRef.current = [];
         liveConfRef.current = [];
@@ -681,32 +683,41 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
             let mat: ReturnType<typeof imageToMat> | null = null;
             try {
               mat = imageToMat(cv, canvas);
-              // 【2026-12-29】引导模式：先只在四个引导圆附近局部找纸角（约 2~3ms/帧）；
-              // 认不全（纸角没放进圆、倾斜太大等）就回退到原来的全屏 findPaperCorners —— 最差等于现状
-              let found: ReturnType<typeof findPaperCorners> | null = guideCirclesOn
+              /**
+               * 【2026-12-29 空空】引导模式下**不再回退全屏查找**：
+               * 四个圆里算到哪个角用哪个，没算到的用圆心占位 ⇒ 永远有一个框可看可判断；
+               * 引导开启时旧的「预览时实时提示四角（全屏找角）」自动失效，不参与计算。
+               */
+              const found = guideCirclesOn
                 ? findGuidedCorners(cv, mat)
-                : null;
-              if (!found || !found.corners) found = findPaperCorners(cv, mat);
+                : findPaperCorners(cv, mat);
               /**
                * 【2026-10-09】high / low **都参与显示**（只排除 none）。
-               * 颜色区分可信度，语义与审核页一致：青色=严格档确定，琥珀=降级链估算。
-               * 他要的就是这个 —— "只要有识别出来的框就显示出来"，才敢下决心按快门。
+               * 颜色区分可信度，语义与审核页一致：青色=确定，琥珀=估算。
                */
               const usable = !!found.corners && found.confidence !== "none";
-              liveFramesRef.current = [
-                ...liveFramesRef.current,
-                usable ? toNormCorners(found.corners as Corners, cw, ch) : null,
-              ].slice(-LIVE_FRAMES);
+              const frameNorm = usable ? toNormCorners(found.corners as Corners, cw, ch) : null;
+              liveFramesRef.current = [...liveFramesRef.current, frameNorm].slice(-LIVE_FRAMES);
               liveConfRef.current = [
                 ...liveConfRef.current,
                 usable ? found.confidence : null,
               ].slice(-LIVE_FRAMES);
 
               const settled = settleCorners(liveFramesRef.current);
-              setLiveCorners(settled);
+              // 引导模式：帧间没稳（比如某个角在"找到/圆心"之间跳）也不让框消失，直接用本帧结果
+              const shown = settled ?? (guideCirclesOn ? frameNorm : null);
+              setLiveCorners(shown);
               // 这一窗里**只要有一帧是估算**，整体就按估算显示（保守：不把"估算"说成"确定"）
               setLiveConfidence(
-                settled ? (liveConfRef.current.includes("low") ? "low" : "high") : null,
+                shown
+                  ? guideCirclesOn
+                    ? found.confidence === "low" || liveConfRef.current.includes("low")
+                      ? "low"
+                      : "high"
+                    : liveConfRef.current.includes("low")
+                      ? "low"
+                      : "high"
+                  : null,
               );
             } finally {
               mat?.delete?.();
@@ -899,7 +910,7 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
       let w = v.videoWidth;
       let h = v.videoHeight;
 
-      const useLiveFrame = guideCirclesOn && liveOn && !!liveCorners;
+      const useLiveFrame = (guideCirclesOn || liveOn) && !!liveCorners;
       // @ts-ignore ImageCapture 尚未进入所有 TS DOM 类型
       if (!useLiveFrame && track && typeof window !== "undefined" && (window as any).ImageCapture) {
         try {
@@ -938,7 +949,7 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
        * 纸在照片里的位置整体都不同，照搬预览的角会错得更离谱。
        */
       const preset = presetFromLive({
-        live: liveOn ? liveCorners : null,
+        live: liveCorners,
         stillW: w,
         stillH: h,
         frameW: liveFrameSize?.w ?? v.videoWidth,
@@ -1463,33 +1474,42 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
                   <LiveGuideOverlay
                     frameW={liveFrameSize.w}
                     frameH={liveFrameSize.h}
-                    corners={liveOn ? liveCorners : null}
-                    confidence={liveOn ? liveConfidence : null}
+                    corners={liveOn || guideCirclesOn ? liveCorners : null}
+                    confidence={liveOn || guideCirclesOn ? liveConfidence : null}
                     showCircles={guideCirclesOn}
                   />
                 )}
               </div>
 
-              {/* 开关：只在取景页、记住上次选择。实时提示关掉 = 与老版本一字不差；
-                  四角对齐引导默认开（关掉 = 不画圆、不走局部找角） */}
+              {/* 开关：四角对齐引导默认开；两者同时勾选时引导接管、上面的全屏实时提示不生效 */}
               <div className="flex flex-col items-center gap-1.5">
-                <label className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-300">
+                <label
+                  className={`flex flex-wrap items-center justify-center gap-2 text-xs ${
+                    guideCirclesOn ? "text-slate-500" : "text-slate-300"
+                  }`}
+                >
                   <input
                     type="checkbox"
-                    checked={liveOn}
+                    checked={liveOn && !guideCirclesOn}
+                    disabled={guideCirclesOn}
                     onChange={(e) => setLiveOnPersist(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-[#00D4FF]"
+                    className="h-3.5 w-3.5 accent-[#00D4FF] disabled:opacity-50"
                   />
                   {TEXT.liveToggle}
-                  {liveOn && (
+                  {guideCirclesOn && <span>{TEXT.guideTakesOver}</span>}
+                  {(guideCirclesOn || liveOn) && (
                     <span className="text-slate-500">
                       ·{" "}
                       {!liveCvReady
                         ? TEXT.livePreparing
                         : liveCorners
-                          ? liveConfidence === "low"
-                            ? TEXT.liveFoundLow
-                            : TEXT.liveFound
+                          ? guideCirclesOn
+                            ? liveConfidence === "low"
+                              ? TEXT.guideEstimated
+                              : TEXT.guideAligned
+                            : liveConfidence === "low"
+                              ? TEXT.liveFoundLow
+                              : TEXT.liveFound
                           : guideCirclesOn
                             ? TEXT.guideAlign
                             : TEXT.liveSearching}
@@ -1504,9 +1524,6 @@ export const DocScanner = forwardRef<DocScannerHandle, DocScannerProps>(
                     className="h-3.5 w-3.5 accent-[#00D4FF]"
                   />
                   {TEXT.guideCircles}
-                  {guideCirclesOn && !liveOn && (
-                    <span className="text-slate-500">· {TEXT.guideNeedLive}</span>
-                  )}
                 </label>
               </div>
 
