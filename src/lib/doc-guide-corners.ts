@@ -11,7 +11,7 @@
  *   ⇒ 正确做法不是把老算法裁小，而是**换算法**：每个圆里各找两条纸边（一条近横、一条近竖）的直线，
  *   求交点作为纸角。
  *
- * 每个圆的做法（四角独立，共约 2~3ms / 帧，实测 Node WASM）：
+ * 每个圆的做法（四角独立，共约 2~4ms / 帧，实测 Node WASM）：
  *   1. 以圆心为中心开小窗（约 1.9 倍半径），灰度 → 高斯 → 低阈值 Canny → HoughLinesP 抽线段；
  *      （先严后松共三档参数，前一档认不出再放宽）
  *   2. 线段按角度分「近横 / 近竖」两组，两两求交点，要求交点在圆内（≤半径）；
@@ -19,22 +19,24 @@
  *      · 沿每条边取内外两侧亮度差（纸侧应明显比外侧亮）—— 排除纸面上的文字横线/表格线；
  *      · 空空提的**象限特征**：左上圆内「右下 1/4」应是纸，左下圆「右上」是纸……
  *        即朝向画面中心的那一象限亮、背向中心的象限暗；这一项与两张边线的亮度差一并参与筛选；
- *   4. 四角都找到后按顺序归类、过 `quadSanity`，再做与 `findPaperCorners` 相同的 0.6% 自动内缩。
+ *   4. 四角按圆顺序归类（找到的用算出点、没找到的用圆心占位），再做与 `findPaperCorners`
+ *      相同的 0.6% 自动内缩。
  *
- * 找不到（纸角没放进圆 / 倾斜太大 / 贴边）就返回 `{ corners: null, confidence: "none" }`，
- * 调用方（doc-scanner 取景循环）**自动回退到原有全屏 `findPaperCorners`** —— 最差等于现在的体验。
+ * 【2026-12-29 空空新要求：永远给一个框，绝不"没有结果"】
+ *   - 不再要求四个角全部找到：**哪个圆算出角就用算出的，没算出来的角就以圆心占位**；
+ *     四个结果的组合总会是一个框 —— 用户能看见、能判断准不准；拍完还能在审核页微调四角。
+ *   - 也不再返回 null 让上层回退全屏找角：引导模式下"没有兜底"（上层不回退全屏），
+ *     结果只可能是"有框"（全部找到=准，部分/全没找到=圆心占位、置信标低）。
  */
 
 import {
     findPaperCorners,
     insetCorners,
-    quadSanity,
-    sortCorners,
     type Corner,
-    type DetectResult,
+    type CornerConfidence,
+    type Corners,
 } from "./doc-scan";
 import {
-    CORNER_KEYS,
     guideCircleRadius,
     guideCornerPoints,
 } from "./doc-live-corners";
@@ -43,15 +45,32 @@ type CvModule = Parameters<typeof findPaperCorners>[0];
 type CvMat = Parameters<typeof findPaperCorners>[1];
 
 export interface GuidedCornerOptions {
-    /** 引导圆半径（检测画布像素）；缺省用 guideCircleRadius(短边 5%) */
+    /** 引导圆半径（检测画布像素）；缺省用 guideCircleRadius(短边 6.5%) */
     radius?: number;
     /** 单条边/象限的最小亮度差（灰度级）：低于它认为"不是纸边" */
     minContrast?: number;
-    /** 置信度分界：四条边里最小亮度差 ≥ 它 → high（青色），否则 low（琥珀） */
+    /** 置信度分界：四个角都找到且最小亮度差 ≥ 它 → high（青色），否则 low（琥珀） */
     highContrast?: number;
 }
 
-const NONE: DetectResult = { corners: null, confidence: "none", stage: "none" };
+export interface GuidedCornerResult {
+    /** 永远给四角（只要图像尺寸有效）：找到的用找到的点，没找到的用圆心占位 */
+    corners: Corners | null;
+    confidence: CornerConfidence;
+    stage: "guided" | "guided-partial" | "guided-fallback" | "none";
+    /** 每个角是否真的在圆里找到了（false = 圆心占位） */
+    found: boolean[];
+    foundCount: number;
+}
+
+const NO_IMAGE: GuidedCornerResult = {
+    corners: null,
+    confidence: "none",
+    stage: "none",
+    found: [false, false, false, false],
+    foundCount: 0,
+};
+
 const TOL_DEG = 42;
 /** 由严到松三档 Hough 参数：threshold、minLineLength(占窗宽比例)、maxLineGap */
 const HOUGH_PASSES = [
@@ -68,10 +87,14 @@ interface Seg {
     len: number;
 }
 
-export function findGuidedCorners(cv: CvModule, srcMat: CvMat, opts: GuidedCornerOptions = {}): DetectResult {
+export function findGuidedCorners(
+    cv: CvModule,
+    srcMat: CvMat,
+    opts: GuidedCornerOptions = {},
+): GuidedCornerResult {
     const w = srcMat?.cols ?? 0;
     const h = srcMat?.rows ?? 0;
-    if (!(w > 24 && h > 24)) return NONE;
+    if (!(w > 24 && h > 24)) return NO_IMAGE;
 
     const guide = guideCornerPoints(w, h);
     const center = { x: w / 2, y: h / 2 };
@@ -79,6 +102,11 @@ export function findGuidedCorners(cv: CvModule, srcMat: CvMat, opts: GuidedCorne
     const minContrast = opts.minContrast ?? 8;
     const highContrast = opts.highContrast ?? 50;
     const win = Math.round(radius * 1.9);
+
+    // 默认四角 = 圆心（未找到时的占位）；算到哪个换哪个
+    const rawPoints: Corner[] = guide.map((g) => ({ x: g.x, y: g.y }));
+    const foundFlags: boolean[] = [false, false, false, false];
+    let lowestContrast = Infinity;
 
     const gray = new cv.Mat();
     try {
@@ -150,9 +178,6 @@ export function findGuidedCorners(cv: CvModule, srcMat: CvMat, opts: GuidedCorne
             if (!nIn || !nOut) return 0;
             return sumIn / nIn - sumOut / nOut;
         };
-
-        const foundCorners: Corner[] = [];
-        let lowestContrast = Infinity;
 
         for (let k = 0; k < 4; k++) {
             const g = guide[k];
@@ -242,31 +267,30 @@ export function findGuidedCorners(cv: CvModule, srcMat: CvMat, opts: GuidedCorne
                 if (best) break;
             }
 
-            if (!best) return NONE;
-            foundCorners.push(best.p);
-            if (best.cmin < lowestContrast) lowestContrast = best.cmin;
+            if (best) {
+                rawPoints[k] = best.p;
+                foundFlags[k] = true;
+                if (best.cmin < lowestContrast) lowestContrast = best.cmin;
+            }
         }
-
-        // 按 左上/右上/右下/左下 归类并校验
-        const sorted = sortCorners(foundCorners);
-        if (!sorted) return NONE;
-        const ordered: Corner[] = CORNER_KEYS.map((key) => sorted[key]);
-        if (!quadSanity(ordered, w, h)) return NONE;
-        // 归类后每个角仍必须在自己的圆附近（防止数据异常把角点对错位）
-        for (let k = 0; k < CORNER_KEYS.length; k++) {
-            const p = sorted[CORNER_KEYS[k]];
-            const g = guide[k];
-            if (Math.hypot(p.x - g.x, p.y - g.y) > radius * 1.05) return NONE;
-        }
-
-        return {
-            corners: insetCorners(sorted),
-            confidence: lowestContrast >= highContrast ? "high" : "low",
-            stage: "guided",
-        };
     } catch {
-        return NONE;
+        // 即使 OpenCV 某步异常，也保留「圆心占位」的四角框，绝不让框消失
     } finally {
         gray.delete();
     }
+
+    const raw: Corners = {
+        topLeftCorner: rawPoints[0],
+        topRightCorner: rawPoints[1],
+        bottomRightCorner: rawPoints[2],
+        bottomLeftCorner: rawPoints[3],
+    };
+    const foundCount = foundFlags.filter(Boolean).length;
+    return {
+        corners: insetCorners(raw),
+        confidence: foundCount === 4 && lowestContrast >= highContrast ? "high" : "low",
+        stage: foundCount === 4 ? "guided" : foundCount === 0 ? "guided-fallback" : "guided-partial",
+        found: foundFlags,
+        foundCount,
+    };
 }

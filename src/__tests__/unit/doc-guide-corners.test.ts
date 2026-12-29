@@ -2,12 +2,13 @@
  * 取景页「四角对准引导」局部找角测试（真实 OpenCV + 合成取景帧）。
  *
  * 验证：纸角放进引导圆（含靠近圆边）时能找到、误差小；浅色/低对比桌面也能找到（置信降为 low）；
- * 没有纸或纸角不在圆内时返回 none（由调用方回退全屏 findPaperCorners）。
+ * 【2026-12-29 新要求】永远给一个框：没有纸 / 纸角不在圆内 → 该角用圆心占位（不返回 none、不回退全屏）；
+ * 部分角找到 → 找到的用算出的点、其余用圆心，置信 low。
  */
 import { describe, it, expect } from "vitest";
 import { createRequire } from "node:module";
 import { findGuidedCorners } from "@/lib/doc-guide-corners";
-import { guideCornerPoints } from "@/lib/doc-live-corners";
+import { guideCircleRadius, guideCornerPoints } from "@/lib/doc-live-corners";
 import type { Corner, Corners } from "@/lib/doc-scan";
 
 type CvModule = Parameters<typeof findGuidedCorners>[0];
@@ -48,8 +49,17 @@ function inPoly(x: number, y: number, poly: Corner[]): boolean {
     return inside;
 }
 
-function makeFrame(req: { desk?: number; paper?: number; noise?: number; seed?: number; offsets?: [number, number][]; noPaper?: boolean }) {
-    const { desk = 45, paper = 235, noise = 5, seed = 1, offsets = [[18, 14], [-18, 20], [-20, -12], [16, -20]] as [number, number][], noPaper = false } = req;
+function makeFrame(req: {
+    desk?: number;
+    paper?: number;
+    noise?: number;
+    seed?: number;
+    offsets?: [number, number][];
+    noPaper?: boolean;
+    /** 把某个引导角周围整块小窗涂成桌面色（模拟这个角找不到） */
+    hideCorner?: number;
+}) {
+    const { desk = 45, paper = 235, noise = 5, seed = 1, offsets = [[18, 14], [-18, 20], [-20, -12], [16, -20]] as [number, number][], noPaper = false, hideCorner } = req;
     const guide = guideCornerPoints(W, H);
     const P = guide.map((g, i) => ({ x: g.x + offsets[i][0], y: g.y + offsets[i][1] }));
     const data = new Uint8ClampedArray(W * H * 4);
@@ -78,6 +88,16 @@ function makeFrame(req: { desk?: number; paper?: number; noise?: number; seed?: 
                     const i = (y * W + x) * 4;
                     data[i] = data[i + 1] = data[i + 2] = 30;
                 }
+            }
+        }
+    }
+    if (hideCorner !== undefined) {
+        const g = guideCornerPoints(W, H)[hideCorner];
+        const win = Math.round(guideCircleRadius(W, H) * 1.9);
+        for (let y = Math.max(0, Math.floor(g.y - win)); y < Math.min(H, Math.ceil(g.y + win)); y++) {
+            for (let x = Math.max(0, Math.floor(g.x - win)); x < Math.min(W, Math.ceil(g.x + win)); x++) {
+                const i = (y * W + x) * 4;
+                data[i] = data[i + 1] = data[i + 2] = desk;
             }
         }
     }
@@ -144,18 +164,53 @@ describe("findGuidedCorners —— 四个引导圆里局部找纸角（真实 Op
         }
     });
 
-    it("画面里没有纸（只有桌面 + 噪声）→ none，不硬凑", async () => {
+    it("画面里没有纸（只有桌面 + 噪声）→ 四个角用圆心占位，仍给出框，低置信 guided-fallback", async () => {
         const { res } = await run({ desk: 45, paper: 45, noise: 8, noPaper: true });
-        expect(res.corners).toBeNull();
-        expect(res.confidence).toBe("none");
+        expect(res.corners).not.toBeNull();
+        expect(res.confidence).toBe("low");
+        expect(res.stage).toBe("guided-fallback");
+        expect(res.foundCount).toBe(0);
+        const guide = guideCornerPoints(W, H);
+        const got = cornersOf(res.corners!);
+        for (let i = 0; i < 4; i++) {
+            // 允许 0.6% 内缩带来的几像素偏移
+            expect(Math.hypot(got[i].x - guide[i].x, got[i].y - guide[i].y)).toBeLessThanOrEqual(8);
+        }
     });
 
-    it("纸角不在圆内（偏移约 78px > 半径 40px）→ none（调用方回退全屏找角）", async () => {
+    it("纸角不在圆内（偏移约 78px > 半径）→ 该角仍用圆心占位，不返回 none", async () => {
         const { res } = await run({
             desk: 45, paper: 235, noise: 5,
             offsets: [[55, 55], [-55, 55], [-55, -55], [55, -55]],
         });
-        expect(res.corners).toBeNull();
-        expect(res.confidence).toBe("none");
+        expect(res.corners).not.toBeNull();
+        expect(res.confidence).toBe("low");
+        expect(res.foundCount).toBe(0);
+        const guide = guideCornerPoints(W, H);
+        const got = cornersOf(res.corners!);
+        for (let i = 0; i < 4; i++) {
+            expect(Math.hypot(got[i].x - guide[i].x, got[i].y - guide[i].y)).toBeLessThanOrEqual(8);
+        }
+    });
+
+    it("只有三个角能找到（左上角区域被抹掉）→ 找到的用算出点、缺的用圆心，低置信 guided-partial", async () => {
+        const { res, P } = await run({
+            desk: 45, paper: 235, noise: 5,
+            offsets: [[18, 14], [-18, 20], [-20, -12], [16, -20]],
+            hideCorner: 0,
+        });
+        expect(res.corners).not.toBeNull();
+        expect(res.confidence).toBe("low");
+        expect(res.stage).toBe("guided-partial");
+        expect(res.foundCount).toBe(3);
+        expect(res.found).toEqual([false, true, true, true]);
+        const guide = guideCornerPoints(W, H);
+        const got = cornersOf(res.corners!);
+        // 左上角 = 圆心（含内缩偏移）
+        expect(Math.hypot(got[0].x - guide[0].x, got[0].y - guide[0].y)).toBeLessThanOrEqual(8);
+        // 其余三角仍是找到的纸角
+        for (let i = 1; i < 4; i++) {
+            expect(Math.hypot(got[i].x - P[i].x, got[i].y - P[i].y)).toBeLessThanOrEqual(8);
+        }
     });
 });
