@@ -10,6 +10,7 @@ import { getEmbeddedNarration, getEmbeddedSourceHash } from "@/lib/svg-animation
 import { cn } from "@/lib/utils";
 import { getSpeechMode, seedSpeechUrls } from "@/lib/cloud-speech";
 import { SvgAnimationPlayer } from "@/components/svg-animation-player";
+import { CollapseButton } from "@/components/error-detail/collapse-button";
 
 /**
  * 错题详情页「动画讲解」卡片（【2026-12-27】）。
@@ -41,6 +42,9 @@ interface SvgAnimationExplainerProps {
     sourceHash: string;
     hasQuestionText: boolean;
     onChange: (svgAnimation: string | null) => void;
+    /** 【2026-12-30】详情页板块折叠：传了 onToggleCollapse 才在标题左侧显示折叠三角 */
+    collapsed?: boolean;
+    onToggleCollapse?: () => void;
 }
 
 interface TtsSeed {
@@ -75,6 +79,8 @@ export function SvgAnimationExplainer({
     sourceHash,
     hasQuestionText,
     onChange,
+    collapsed = false,
+    onToggleCollapse,
 }: SvgAnimationExplainerProps) {
     const { language } = useLanguage();
     const L = (zh: string, en: string) => (language === "zh" ? zh : en);
@@ -392,11 +398,14 @@ export function SvgAnimationExplainer({
     };
 
     return (
-        <Card data-testid="svg-animation-card">
+        <Card data-testid="svg-animation-card" id="section-animation" data-section="animation" className="scroll-mt-4">
             <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <CardTitle className="flex items-center gap-2 text-base">
-                        <Clapperboard className="h-4 w-4 text-brand" />
+                    <CardTitle className="flex items-center gap-1.5 text-base">
+                        {onToggleCollapse && (
+                            <CollapseButton collapsed={collapsed} onToggle={onToggleCollapse} label={L("动画", "Animation")} />
+                        )}
+                        <Clapperboard className="h-4 w-4 shrink-0 text-brand" />
                         {L("动画讲解", "Animated explanation")}
                     </CardTitle>
                     {svgAnimation && (
@@ -407,10 +416,10 @@ export function SvgAnimationExplainer({
                                 className="h-8 gap-1 px-2 text-xs"
                                 onClick={() => { void runNarration(); }}
                                 disabled={busy}
-                                title={L("让 AI 按当前动画重写语音讲解稿，画面不变", "Rewrite the voice script; the animation stays the same")}
+                                title={L("重写演讲稿：让 AI 按当前动画重写语音讲解稿，画面不变", "Rewrite script: rewrite the voice script; the animation stays the same")}
                             >
                                 {generating && jobKind === "narration" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <AudioLines className="h-3.5 w-3.5" />}
-                                {generating && jobKind === "narration" ? L("重写中…", "Rewriting…") : L("重写演讲稿", "Rewrite script")}
+                                {generating && jobKind === "narration" ? L("改稿中…", "Rewriting…") : L("改稿", "Rewrite script")}
                             </Button>
                             {cloudVoice && !!narrationSegments?.length && (
                                 <Button
@@ -419,10 +428,10 @@ export function SvgAnimationExplainer({
                                     className="h-8 gap-1 px-2 text-xs"
                                     onClick={() => { void handleRegenerateVoice(); }}
                                     disabled={busy}
-                                    title={L("忽略缓存，重新合成这个动画的云端语音（会消耗语音服务商额度）", "Synthesize the cloud voice again, ignoring the cache (uses your TTS quota)")}
+                                    title={L("重新生成语音：忽略缓存，重新合成这个动画的云端语音（会消耗语音服务商额度）", "Re-voice: synthesize the cloud voice again, ignoring the cache (uses your TTS quota)")}
                                 >
                                     {voiceBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
-                                    {voiceBusy ? L("合成中…", "Synthesizing…") : L("重新生成语音", "Regenerate voice")}
+                                    {voiceBusy ? L("重录中…", "Re-voicing…") : L("重录", "Re-voice")}
                                 </Button>
                             )}
                             <Button
@@ -431,10 +440,10 @@ export function SvgAnimationExplainer({
                                 className="h-8 gap-1 px-2 text-xs"
                                 onClick={openFeedback}
                                 disabled={busy || !hasQuestionText}
-                                title={hasQuestionText ? undefined : L("题目文字为空，无法生成", "No question text")}
+                                title={hasQuestionText ? L("换一版：整段重新生成，可填写哪里不满意", "Redo: regenerate the whole animation, optionally with feedback") : L("题目文字为空，无法生成", "No question text")}
                             >
                                 {generating && jobKind === "animation" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                                {generating && jobKind === "animation" ? L("生成中…", "Generating…") : L("换一版", "Regenerate")}
+                                {generating && jobKind === "animation" ? L("改版中…", "Regenerating…") : L("改版", "Redo")}
                             </Button>
                             <Button
                                 variant="ghost"
@@ -450,15 +459,15 @@ export function SvgAnimationExplainer({
                     )}
                 </div>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-3" hidden={collapsed}>
                 {outdated && !generating && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200">
                         <span className="flex items-start gap-2">
                             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                            {L("题目或解析改过了，这份讲解可能对不上，建议换一版。", "The question or analysis has changed since this animation was made; consider regenerating it.")}
+                            {L("题目或解析改过了，这份讲解可能对不上，建议改版。", "The question or analysis has changed since this animation was made; consider redoing it.")}
                         </span>
                         <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={openFeedback} disabled={busy}>
-                            {L("换一版", "Regenerate")}
+                            {L("改版", "Redo")}
                         </Button>
                     </div>
                 )}
@@ -531,7 +540,7 @@ export function SvgAnimationExplainer({
                         <Loader2 className="h-6 w-6 animate-spin text-brand" />
                         <p className="text-sm font-medium">
                             {jobKind === "narration"
-                                ? L("正在重写演讲稿…", "Rewriting the voice script…")
+                                ? L("正在改稿…", "Rewriting the voice script…")
                                 : L("正在生成动画讲解…", "Generating animated explanation…")}
                         </p>
                         <p className="text-xs tabular-nums text-muted-foreground">

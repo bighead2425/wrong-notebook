@@ -34,6 +34,7 @@ import type { TtsConfig } from "@/lib/tts/constants";
 import { AiGateGuard } from "@/components/settings/ai-gate";
 import { RestoreSettings } from "@/components/settings/restore-settings";
 import { ScanInboxSettings } from "@/components/settings/scan-inbox-settings";
+import { DetailNavBallSettings } from "@/components/settings/detail-nav-ball-settings";
 import { DEFAULT_PAPER_CONFIG, DEFAULT_PAPER_ID, type PaperId } from "@/lib/paper";
 import { DEFAULT_PRINT_ROUTE, DEFAULT_PRINT_SERVER, type PrintRoute } from "@/lib/print-route";
 import { UpdateButton } from "@/components/update-button";
@@ -926,6 +927,9 @@ export function SettingsDialog({
                                     </SelectContent>
                                 </Select>
                             </div>
+
+                            {/* 【2026-12-30】详情页悬浮导航球：显示开关 + 外观（按设备存 localStorage） */}
+                            <DetailNavBallSettings />
 
                             <div className="space-y-2 pt-4 border-t">
                                 <Label>{t.settings?.general?.timeoutLabel || "AI Analysis Timeout (Seconds)"}</Label>
