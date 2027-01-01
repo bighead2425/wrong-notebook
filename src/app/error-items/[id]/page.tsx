@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { AlertTriangle, ArrowLeft, CheckCircle, XCircle, RefreshCw, Trash2, Edit, Save, X, Sparkles, Loader2, Printer, ChevronLeft, ChevronRight, Unlink, ArrowUp, RotateCcw, Link2Off, Home, Library } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle, XCircle, RefreshCw, Trash2, Edit, Save, X, Sparkles, Loader2, Printer, ChevronLeft, ChevronRight, Unlink, ArrowUp, RotateCcw, Link2, Link2Off, Home, Library } from "lucide-react";
 import Link from "next/link";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { MdEditor } from "@/components/md-editor";
@@ -16,6 +16,11 @@ import { SvgAnimationExplainer } from "@/components/svg-animation-explainer";
 import { sourceHashOf } from "@/lib/svg-animation";
 import { hasFigureBox, parseCropRegions } from "@/lib/crop-regions";
 import { Checkbox } from "@/components/ui/checkbox";
+import { SectionHeading } from "@/components/error-detail/section-heading";
+import { CollapseButton } from "@/components/error-detail/collapse-button";
+import { DetailNavBall } from "@/components/error-detail/detail-nav-ball";
+import { FIXED_DETAIL_SECTION_IDS, type DetailSectionId } from "@/components/error-detail/detail-sections";
+import { useDetailCollapse } from "@/lib/hooks/use-detail-collapse";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiClient } from "@/lib/api-client";
 import {
@@ -35,7 +40,6 @@ import {
 } from "@/lib/manage-type";
 import { AppConfig, UserProfile } from "@/types/api";
 import { COUNTING_HINT_EN, COUNTING_HINT_ZH, isCountingQuestion } from "@/lib/question-trait";
-import { normalizeMistakeStatusForSave } from "@/lib/mistake-status";
 import { NotebookSelector } from "@/components/notebook-selector";
 import { CorrectionEditor, ParsedQuestionWithSubject } from "@/components/correction-editor";
 import { ParsedQuestion } from "@/lib/ai";
@@ -272,7 +276,10 @@ export default function ErrorDetailPage() {
     const isFrozenNow = isMasteredNow || isPreMasteredNow;
 
     const [loading, setLoading] = useState(true);
-    const [notesInput, setNotesInput] = useState("");
+    /** 【2026-12-30】板块折叠/展开（localStorage 阅读偏好；题目永不隐藏） */
+    const { collapsed, toggle: toggleSection, expand: expandSection, hideAll: hideAllSections, showAll: showAllSections } = useDetailCollapse();
+    /** 老题遗留的「你的笔记/答案」并进日积月累中 */
+    const [migratingNote, setMigratingNote] = useState(false);
     const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);
     const [printFigureBusy, setPrintFigureBusy] = useState(false);
     const [isEditingTags, setIsEditingTags] = useState(false);
@@ -389,10 +396,7 @@ export default function ErrorDetailPage() {
         setQuestionInput(item.questionText ?? "");
         setAnswerInput(item.answerText ?? "");
         setAnalysisInput(item.analysis ?? "");
-        setWrongAnswerInput(item.wrongAnswerText ?? "");
         setMistakeAnalysisInput(item.mistakeAnalysis ?? "");
-        setMistakeStatusInput(item.mistakeStatus || "unknown");
-        setNotesInput(item.userNotes ?? "");
         // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在换题时初始化，见上
     }, [item?.id]);
 
@@ -1026,9 +1030,7 @@ export default function ErrorDetailPage() {
 
     const [analysisInput, setAnalysisInput] = useState("");
 
-    const [wrongAnswerInput, setWrongAnswerInput] = useState("");
     const [mistakeAnalysisInput, setMistakeAnalysisInput] = useState("");
-    const [mistakeStatusInput, setMistakeStatusInput] = useState("unknown");
 
     /**
      * 【2026-09-29】"有未保存改动"的统一判定 —— **一处算、两处用**：
@@ -1040,9 +1042,7 @@ export default function ErrorDetailPage() {
     const dirtyQuestion = questionInput !== (item?.questionText ?? "");
     const dirtyAnswer = answerInput !== (item?.answerText ?? "");
     const dirtyAnalysis = analysisInput !== (item?.analysis ?? "");
-    const dirtyWrongAnswer = wrongAnswerInput !== (item?.wrongAnswerText ?? "");
     const dirtyMistakeAnalysis = mistakeAnalysisInput !== (item?.mistakeAnalysis ?? "");
-    const dirtyNotes = notesInput !== (item?.userNotes ?? "");
 
     // --- Question Handlers ---
     const saveQuestionHandler = async () => {
@@ -1085,44 +1085,40 @@ export default function ErrorDetailPage() {
     };
 
     const saveMistakeHandler = async () => {
+        if (!item) return;
         try {
-            const normalizedStatus = normalizeMistakeStatusForSave(
-                mistakeStatusInput,
-                wrongAnswerInput
-            );
-            await apiClient.put(`/api/error-items/${item?.id}`, {
-                wrongAnswerText: wrongAnswerInput,
+            // 错误解答原文已弃用（看原图），只保存错因分析；状态沿用库里已有的值
+            await apiClient.put(`/api/error-items/${item.id}`, {
                 mistakeAnalysis: mistakeAnalysisInput,
-                mistakeStatus: normalizedStatus,
+                mistakeStatus: item.mistakeStatus || "unknown",
             });
-            if (item) {
-                setItem({
-                    ...item,
-                    wrongAnswerText: wrongAnswerInput,
-                    mistakeAnalysis: mistakeAnalysisInput,
-                    mistakeStatus: normalizedStatus,
-                });
-            }
-            // 【2026-09-29】成功不再弹窗（他实测："每次保存都跳确认，太啰嗦"）：
-            // 反馈改由界面承担 —— 框的橙黄边框复位、「保存 / 取消」按钮消失。
-            // ⚠️ **失败提示一律保留**：静默失败比啰嗦更糟。
+            setItem({ ...item, mistakeAnalysis: mistakeAnalysisInput });
         } catch (error) {
             console.error(error);
             alert(t.common?.messages?.saveFailed || 'Save failed');
         }
     };
 
-    const saveNotes = async () => {
-        if (!item) return;
-
+    /**
+     * 【2026-12-30】老题里之前写在「你的笔记 / 答案」（userNotes）的内容：
+     * 并进日积月累（按题号一题一条），然后清空旧字段，避免旧笔记一直藏在无人读的列里。
+     */
+    const migrateLegacyNote = async () => {
+        if (!item || !item.userNotes?.trim() || migratingNote) return;
+        const legacy = item.userNotes.trim();
+        if (!item.source) return;
+        setMigratingNote(true);
         try {
-            await apiClient.patch(`/api/error-items/${item.id}/notes`, { userNotes: notesInput });
-            setItem({ ...item, userNotes: notesInput });
-            // 【2026-09-29】成功不再弹窗（就是他在截图里报的那条"笔记保存成功"）：
-            // 橙黄边框复位 + 保存/取消按钮消失，已经够明确了
+            const combined = insightInput.trim() ? `${insightInput.trim()}\n\n${legacy}` : legacy;
+            const created = await upsertInsight(combined);
+            if (!created) throw new Error("无法写入日积月累");
+            await apiClient.patch(`/api/error-items/${item.id}/notes`, { userNotes: "" });
+            setItem((prev) => (prev ? { ...prev, userNotes: "" } : prev));
         } catch (error) {
             console.error(error);
-            alert(t.common?.messages?.saveFailed || 'Save failed');
+            alert(L("旧笔记转入日积月累失败，请重试", "Failed to move the old note into Takeaways, please try again"));
+        } finally {
+            setMigratingNote(false);
         }
     };
 
@@ -1140,6 +1136,9 @@ export default function ErrorDetailPage() {
         item.link?.role === "child" ? item.link.parent : (item.link?.detachedFrom ?? null);
     /** 从关联区跳走时带上"从这道题来的"，这样对方的返回键会回到这里（而不是回错题本） */
     const linkBackQuery = `?back=${encodeURIComponent(`/error-items/${item.id}`)}`;
+    /** 关联题目板块是否有内容（决定页面是否显示、导航里是否出现「关联」） */
+    const showRelated = Boolean(item.link && (item.link.role !== "lone" || linkPeerCard));
+    const detailNavSections: DetailSectionId[] = [...FIXED_DETAIL_SECTION_IDS, ...(showRelated ? (["related"] as DetailSectionId[]) : [])];
 
     /**
      * 这一组的**主题**叫什么 —— 「解散」的确认框要点名说清"解散的是哪一组"，
@@ -1356,11 +1355,14 @@ export default function ErrorDetailPage() {
                     </div>
                 </div>
 
-                <div className="grid gap-6 lg:grid-cols-2">
+                <div className="mx-auto grid max-w-4xl grid-cols-1 gap-6">
                     {/* Left Column: Question & Image */}
                     <div className="space-y-6 min-w-0">
-                        <Card>
+                        <Card id="section-question" data-section="question" className="scroll-mt-4">
                             <CardHeader>
+                                <div className="mb-1">
+                                    <SectionHeading id="question" language={language} title={L("题目", "Question")} />
+                                </div>
                                 {/* 【2026-09-30 他要求】原来写「题目」，现在直接写**这道题的题号**
                                     （"反正也知道这是题目，还不如把题号放到上面去 —— 既有科目分类又有录入时间"）。
                                     题号是二维码的锚点，只读。右侧放两个打印次数（只读计数，放这儿正好）。 */}
@@ -1543,7 +1545,20 @@ export default function ErrorDetailPage() {
                                         </Button>
                                     </div>
                                 )}
+                            </CardContent>
+                        </Card>
 
+                        {/* 【2026-12-30】属性板块：知识点 + 试题信息 + 复习结果 */}
+                        <Card id="section-attrs" data-section="attrs" className="scroll-mt-4">
+                            <CardHeader>
+                                <SectionHeading
+                                    id="attrs"
+                                    language={language}
+                                    collapsed={collapsed.has("attrs")}
+                                    onToggleCollapse={() => toggleSection("attrs")}
+                                />
+                            </CardHeader>
+                            <CardContent className="space-y-4" hidden={collapsed.has("attrs")}>
                                 {/* 知识点标签 */}
                                 <div className="space-y-2">
                                     <div className="flex justify-between items-center">
@@ -1874,40 +1889,6 @@ export default function ErrorDetailPage() {
                             </CardContent>
                         </Card>
 
-                        <Card>
-                            <CardHeader>
-                                <div className="flex justify-between items-center">
-                                    <CardTitle>{t.detail.yourNotes}</CardTitle>
-                                </div>
-                            </CardHeader>
-                            <CardContent className="space-y-3">
-                                {/* 一直可编辑（去掉了"编辑"这一步）；改动了才出现保存/取消 */}
-                                <MdEditor
-                                    value={notesInput}
-                                    onChange={setNotesInput}
-                                    placeholder={t.detail.notesPlaceholder || "Enter your notes..."}
-                                    minHeightPx={110}
-                                    dirty={dirtyNotes}
-                                />
-                                {dirtyNotes && (
-                                    <div className="flex gap-2">
-                                        <Button size="sm" onClick={saveNotes}>
-                                            <Save className="h-4 w-4 mr-1" />
-                                                    {t.common.save || "Save"}
-                                                </Button>
-                                                <Button
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => setNotesInput(item?.userNotes ?? "")}
-                                        >
-                                            <X className="h-4 w-4 mr-1" />
-                                            {t.common.cancel || "Cancel"}
-                                        </Button>
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
-
                         {/* 【2026-10-01 接上】**「日积月累」栏** —— 从占位变成真功能（他设计答复的路径 1）。
                             这里的内容就是**日积月累库里那一条**（按题号关联、一题一条）：
                               · 手动改 ⇒ 点【直送】就送进库（改的是同一条，编号不变）；
@@ -1915,10 +1896,16 @@ export default function ErrorDetailPage() {
                                 理顺成一段话，**用斜体批注追加在原文后面**（她的原话一个字不动 —— 他拍板的），
                                 然后自动送进库。
                             没送过库时显示"还没送进库"；送过就显示 JL 编号。 */}
-                        <Card>
+                        <Card id="section-takeaways" data-section="takeaways" className="scroll-mt-4">
                             <CardHeader>
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <CardTitle>{language === "zh" ? "日积月累" : "Takeaways"}</CardTitle>
+                                    <SectionHeading
+                                        id="takeaways"
+                                        language={language}
+                                        collapsed={collapsed.has("takeaways")}
+                                        onToggleCollapse={() => toggleSection("takeaways")}
+                                        title={language === "zh" ? "日积月累" : "Takeaways"}
+                                    />
                                     <div className="flex flex-wrap items-center gap-2">
                                         {insight && (
                                             <span
@@ -1954,7 +1941,29 @@ export default function ErrorDetailPage() {
                                     </div>
                                 </div>
                             </CardHeader>
-                            <CardContent className="space-y-2">
+                            <CardContent className="space-y-2" hidden={collapsed.has("takeaways")}>
+                                {item.userNotes?.trim() && (
+                                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200">
+                                        <span className="min-w-0 break-words">
+                                            {L("这道题有一份旧笔记（原「你的笔记/答案」）：", "This question has an old note: ")}
+                                            {item.userNotes.trim().slice(0, 80)}
+                                            {item.userNotes.trim().length > 80 ? "…" : ""}
+                                        </span>
+                                        {item.source ? (
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                className="h-7 shrink-0 px-2 text-xs"
+                                                disabled={migratingNote}
+                                                onClick={() => { void migrateLegacyNote(); }}
+                                            >
+                                                {migratingNote ? L("转入中…", "Moving…") : L("并进日积月累", "Move into Takeaways")}
+                                            </Button>
+                                        ) : (
+                                            <span className="shrink-0">{L("本题没有题号，无法转入", "No question number, cannot move")}</span>
+                                        )}
+                                    </div>
+                                )}
                                 <MdEditor
                                     value={insightInput}
                                     onChange={setInsightInput}
@@ -2008,13 +2017,18 @@ export default function ErrorDetailPage() {
 
                     {/* Right Column: Analysis & Answer */}
                     <div className="space-y-6 min-w-0">
-                        <Card className="border-primary/20">
+                        <Card id="section-answer" data-section="answer" className="scroll-mt-4 border-primary/20">
                             <CardHeader>
-                                <div className="flex justify-between items-center">
-                                    <CardTitle className="text-primary">{t.detail.correctAnswer}</CardTitle>
-                                </div>
+                                <SectionHeading
+                                    id="answer"
+                                    language={language}
+                                    collapsed={collapsed.has("answer")}
+                                    onToggleCollapse={() => toggleSection("answer")}
+                                    title={t.detail.correctAnswer}
+                                    className="text-primary"
+                                />
                             </CardHeader>
-                            <CardContent className="space-y-3">
+                            <CardContent className="space-y-3" hidden={collapsed.has("answer")}>
                                 {/**
                                  * 【2026-11-16 空空】**计数类题目标黄。**
                                  *
@@ -2054,13 +2068,17 @@ export default function ErrorDetailPage() {
                             </CardContent>
                         </Card>
 
-                        <Card>
+                        <Card id="section-analysis" data-section="analysis" className="scroll-mt-4">
                             <CardHeader>
-                                <div className="flex justify-between items-center">
-                                    <CardTitle>{t.detail.analysis}</CardTitle>
-                                </div>
+                                <SectionHeading
+                                    id="analysis"
+                                    language={language}
+                                    collapsed={collapsed.has("analysis")}
+                                    onToggleCollapse={() => toggleSection("analysis")}
+                                    title={t.detail.analysis}
+                                />
                             </CardHeader>
-                            <CardContent className="space-y-3">
+                            <CardContent className="space-y-3" hidden={collapsed.has("analysis")}>
                                 <MdEditor
                                     value={analysisInput}
                                     onChange={setAnalysisInput}
@@ -2087,56 +2105,39 @@ export default function ErrorDetailPage() {
                             </CardContent>
                         </Card>
 
-                        <Card>
+                        <Card id="section-mistake" data-section="mistake" className="scroll-mt-4">
                             <CardHeader>
-                                <div className="flex justify-between items-center">
-                                    <CardTitle>{t.detail?.mistakeAnalysis || '错因分析'}</CardTitle>
-                                </div>
+                                <SectionHeading
+                                    id="mistake"
+                                    language={language}
+                                    collapsed={collapsed.has("mistake")}
+                                    onToggleCollapse={() => toggleSection("mistake")}
+                                    title={L("错因分析", "Mistake analysis")}
+                                />
                             </CardHeader>
-                            {/* 【2026-09-30 他要求】这一栏**去掉「作答状态」**（那张截图里的下拉），
-                                并且错因已经挪到上面的「试题信息」栏里按三组八项选。
-                                这里只留：错误解答原文 + 错因分析。 */}
-                            <CardContent className="space-y-4">
-                                <div className="space-y-4">
-                                        <div className="space-y-2">
-                                            <label className="text-sm text-muted-foreground">{t.editor?.wrongAnswerText || '错误解答原文'}</label>
-                                            <MdEditor
-                                                value={wrongAnswerInput}
-                                                onChange={setWrongAnswerInput}
-                                                minHeightPx={110}
-                                                dirty={dirtyWrongAnswer}
-                                            />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <label className="text-sm text-muted-foreground">{t.editor?.mistakeAnalysis || '错因分析'}</label>
-                                            <MdEditor
-                                                value={mistakeAnalysisInput}
-                                                onChange={setMistakeAnalysisInput}
-                                                minHeightPx={170}
-                                                dirty={dirtyMistakeAnalysis}
-                                            />
-                                        </div>
-                                        {(dirtyWrongAnswer || dirtyMistakeAnalysis) && (
-                                            <div className="flex gap-2">
-                                                <Button size="sm" onClick={saveMistakeHandler}>
-                                                    <Save className="h-4 w-4 mr-1" />
-                                                    {t.common?.save || 'Save'}
-                                                </Button>
-                                                <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    onClick={() => {
-                                                        setWrongAnswerInput(item?.wrongAnswerText ?? "");
-                                                        setMistakeAnalysisInput(item?.mistakeAnalysis ?? "");
-                                                        setMistakeStatusInput(item?.mistakeStatus || "unknown");
-                                                    }}
-                                                >
-                                                    <X className="h-4 w-4 mr-1" />
-                                                    {t.common?.cancel || 'Cancel'}
-                                                </Button>
-                                            </div>
-                                        )}
-                                </div>
+                            <CardContent className="space-y-4" hidden={collapsed.has("mistake")}>
+                                <MdEditor
+                                    value={mistakeAnalysisInput}
+                                    onChange={setMistakeAnalysisInput}
+                                    minHeightPx={170}
+                                    dirty={dirtyMistakeAnalysis}
+                                />
+                                {dirtyMistakeAnalysis && (
+                                    <div className="flex gap-2">
+                                        <Button size="sm" onClick={saveMistakeHandler}>
+                                            <Save className="h-4 w-4 mr-1" />
+                                            {t.common?.save || 'Save'}
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => setMistakeAnalysisInput(item?.mistakeAnalysis ?? "")}
+                                        >
+                                            <X className="h-4 w-4 mr-1" />
+                                            {t.common?.cancel || 'Cancel'}
+                                        </Button>
+                                    </div>
+                                )}
                             </CardContent>
                         </Card>
 
@@ -2148,6 +2149,8 @@ export default function ErrorDetailPage() {
                                 sourceHash={sourceHashOf(item)}
                                 hasQuestionText={Boolean(item.questionText?.trim())}
                                 onChange={(svg) => setItem((prev) => (prev ? { ...prev, svgAnimation: svg } : prev))}
+                                collapsed={collapsed.has("animation")}
+                                onToggleCollapse={() => toggleSection("animation")}
                             />
                         )}
 
@@ -2159,10 +2162,16 @@ export default function ErrorDetailPage() {
                             例外：曾被"人工标已掌握"断开过的 ⇒ 显示原主题 + 「恢复关联」
                                   （他 2026-10-10 拍板：只有人工标记才断、而且能一键恢复）。 */}
                         {item.link && (item.link.role !== "lone" || linkPeerCard) && (
-                            <Card className="mt-6">
+                            <Card id="section-related" data-section="related" className="mt-6 scroll-mt-4">
                                 <CardHeader className="pb-3">
                                     <CardTitle className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-lg">
-                                        <span className="flex items-center gap-2">
+                                        <span className="flex items-center gap-1.5">
+                                            <CollapseButton
+                                                collapsed={collapsed.has("related")}
+                                                onToggle={() => toggleSection("related")}
+                                                label={L("关联", "Related")}
+                                            />
+                                            <Link2 className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
                                             <span
                                                 className="inline-block h-3 w-3 rounded-sm"
                                                 style={{
@@ -2212,7 +2221,7 @@ export default function ErrorDetailPage() {
                                         </span>
                                     </CardTitle>
                                 </CardHeader>
-                                <CardContent className="space-y-4">
+                                <CardContent className="space-y-4" hidden={collapsed.has("related")}>
                                     {/* 操作结果就显示在这儿 —— 不弹窗（界面本身已经变了，弹窗纯属多一步） */}
                                     {linkNote && (
                                         <p className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
@@ -2366,6 +2375,23 @@ export default function ErrorDetailPage() {
                     });
                 }}
             />
+            {/* 【2026-12-30】详情页悬浮导航球（右下角固定；单击菜单，无双击；外观/开关在设置 → 通用） */}
+            {item && (
+                <DetailNavBall
+                    key={item.id}
+                    language={language}
+                    sections={detailNavSections}
+                    collapsed={collapsed}
+                    onToggleSection={toggleSection}
+                    onExpandSection={expandSection}
+                    onHideAll={hideAllSections}
+                    onShowAll={showAllSections}
+                    hasPrev={Boolean(prevItemId)}
+                    hasNext={Boolean(nextItemId)}
+                    onPrev={() => { if (prevItemId) router.push(siblingHref(prevItemId)); }}
+                    onNext={() => { if (nextItemId) router.push(siblingHref(nextItemId)); }}
+                />
+            )}
         </main >
     );
 }
