@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { ArrowUp, ChevronLeft, ChevronRight, Eye, EyeOff, ListTree, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,9 +19,12 @@ import {
 } from "@/lib/detail-nav-history";
 import {
     DETAIL_NAV_BALL_DEFAULTS,
+    navBallFreePositionStyle,
+    navBallPresetPositionStyle,
     navBallVisualStyle,
     readNavBallSettings,
     subscribeNavBallSettings,
+    writeNavBallSettings,
     type DetailNavBallSettings,
 } from "@/lib/detail-nav-ball";
 import { isCollapsibleSection } from "@/lib/detail-section-collapse";
@@ -78,6 +82,18 @@ export function DetailNavBall({
     const [open, setOpen] = useState(false);
     const [saved, setSaved] = useState<ScrollAnchor | null>(null);
     const [activeId, setActiveId] = useState<DetailSectionId | null>(null);
+    /** 自由拖动时的实时像素位置（拖完清空，改由 freeX/freeY 百分比定位） */
+    const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(null);
+    const dragRef = useRef<{
+        pointerId: number;
+        startX: number;
+        startY: number;
+        rectLeft: number;
+        rectTop: number;
+        moved: boolean;
+    } | null>(null);
+    const dragPosRef = useRef<{ left: number; top: number } | null>(null);
+    const suppressClickRef = useRef(false);
 
     useEffect(() => {
         const sync = () => setSettings(readNavBallSettings());
@@ -204,8 +220,88 @@ export function DetailNavBall({
         scrollToAnchor(anchor);
     };
 
+    /* ---------- 【2026-12-30】自由拖动模式：按住圆球拖，松手记住位置（中心点百分比） ---------- */
+    const ballPositionStyle: CSSProperties = dragPos
+        ? { left: dragPos.left, top: dragPos.top }
+        : settings.positionMode === "free"
+          ? navBallFreePositionStyle(settings)
+          : navBallPresetPositionStyle(settings.presetPosition);
+
+    const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+        if (settings.positionMode !== "free" || open) return;
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        dragRef.current = {
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            rectLeft: rect.left,
+            rectTop: rect.top,
+            moved: false,
+        };
+        dragPosRef.current = null;
+        try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+            // 个别旧 WebView 不支持 pointer capture：仍可在元素内拖动
+        }
+    };
+
+    const handlePointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+        const drag = dragRef.current;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        const dx = event.clientX - drag.startX;
+        const dy = event.clientY - drag.startY;
+        if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+        drag.moved = true;
+        const size = settings.size;
+        const margin = 6;
+        const maxLeft = Math.max(margin, window.innerWidth - size - margin);
+        const maxTop = Math.max(margin, window.innerHeight - size - margin);
+        const left = Math.min(maxLeft, Math.max(margin, drag.rectLeft + dx));
+        const top = Math.min(maxTop, Math.max(margin, drag.rectTop + dy));
+        dragPosRef.current = { left, top };
+        setDragPos({ left, top });
+    };
+
+    const finishDrag = (event: ReactPointerEvent<HTMLButtonElement>, cancelled: boolean) => {
+        const drag = dragRef.current;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        dragRef.current = null;
+        try {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        } catch {
+            // ignore
+        }
+        if (!drag.moved) return;
+        // 拖动结束浏览器仍会补发一次 click：用短标记吞掉，避免拖完误开菜单（没补发时 80ms 后自动失效）
+        suppressClickRef.current = true;
+        window.setTimeout(() => { suppressClickRef.current = false; }, 80);
+        const pos = cancelled ? null : dragPosRef.current;
+        if (pos) {
+            const size = settings.size;
+            const margin = 6;
+            const half = size / 2;
+            const minX = ((margin + half) / window.innerWidth) * 100;
+            const maxX = 100 - minX;
+            const minY = ((margin + half) / window.innerHeight) * 100;
+            const maxY = 100 - minY;
+            const freeX = Math.min(maxX, Math.max(minX, ((pos.left + half) / window.innerWidth) * 100));
+            const freeY = Math.min(maxY, Math.max(minY, ((pos.top + half) / window.innerHeight) * 100));
+            writeNavBallSettings({
+                ...settings,
+                positionMode: "free",
+                freeX: Math.round(freeX * 10) / 10,
+                freeY: Math.round(freeY * 10) / 10,
+            });
+        }
+        dragPosRef.current = null;
+        setDragPos(null);
+    };
+
     if (!settings.enabled) return null;
 
+    const isFree = settings.positionMode === "free";
     const visual = navBallVisualStyle(settings);
     const iconSize = Math.max(16, Math.round(settings.size * 0.42));
     const fillOpacity = open
@@ -218,18 +314,27 @@ export function DetailNavBall({
             <button
                 type="button"
                 data-testid="detail-nav-ball"
-                aria-label={L("打开导航", "Open navigation")}
+                aria-label={open ? L("关闭导航", "Close navigation") : L("打开导航", "Open navigation")}
                 aria-expanded={open}
-                onClick={toggleMenu}
+                onClick={() => {
+                    if (suppressClickRef.current) return;
+                    toggleMenu();
+                }}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={(event) => finishDrag(event, false)}
+                onPointerCancel={(event) => finishDrag(event, true)}
+                title={isFree && !open ? L("按住可拖动位置；点一下打开导航", "Hold and drag to move; tap to open navigation") : undefined}
                 className={cn(
-                    "fixed flex touch-manipulation items-center justify-center rounded-full shadow-md print:hidden",
+                    "fixed flex select-none items-center justify-center rounded-full shadow-md print:hidden",
                     open ? "z-[60]" : "z-40",
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                 )}
                 style={{
                     ...visual.button,
-                    right: "max(12px, env(safe-area-inset-right))",
-                    bottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)",
+                    ...ballPositionStyle,
+                    touchAction: isFree && !open ? "none" : "manipulation",
+                    cursor: isFree ? (dragPos ? "grabbing" : "grab") : "pointer",
                 }}
             >
                 <span

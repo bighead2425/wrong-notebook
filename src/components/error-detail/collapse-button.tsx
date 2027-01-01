@@ -35,11 +35,11 @@ export function CollapseButton({ collapsed, onToggle, label, className }: Collap
             )}
         >
             {collapsed ? (
-                <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
+                <svg viewBox="0 0 16 16" className="h-[18px] w-[18px]" aria-hidden="true">
                     <path d="M2.5 3.5h11L8 12.5z" fill="currentColor" />
                 </svg>
             ) : (
-                <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
+                <svg viewBox="0 0 16 16" className="h-[18px] w-[18px]" aria-hidden="true">
                     <path d="M8 3.5 13.5 12.5h-11z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
                 </svg>
             )}
