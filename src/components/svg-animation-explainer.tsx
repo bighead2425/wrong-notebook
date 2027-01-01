@@ -398,17 +398,19 @@ export function SvgAnimationExplainer({
     };
 
     return (
-        <Card data-testid="svg-animation-card" id="section-animation" data-section="animation" className="scroll-mt-4">
-            <CardHeader>
+        <Card data-testid="svg-animation-card" id="section-animation" data-section="animation" className={collapsed ? "scroll-mt-4 !py-1.5" : "scroll-mt-4"}>
+            <CardHeader className={collapsed ? "!gap-0" : undefined}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <CardTitle className="flex items-center gap-1.5 text-base">
-                        {onToggleCollapse && (
-                            <CollapseButton collapsed={collapsed} onToggle={onToggleCollapse} label={L("动画", "Animation")} />
-                        )}
+                    <CardTitle
+                        className="flex select-none items-center gap-1.5 text-base"
+                        onDoubleClick={onToggleCollapse ? (event) => { event.preventDefault(); onToggleCollapse(); } : undefined}
+                        title={onToggleCollapse ? L("双击动画标题可收起/展开", "Double-click to collapse/expand") : undefined}
+                    >
                         <Clapperboard className="h-4 w-4 shrink-0 text-brand" />
                         {L("动画讲解", "Animated explanation")}
                     </CardTitle>
-                    {svgAnimation && (
+                    <div className="ml-auto flex items-center gap-2">
+                    {svgAnimation && !collapsed && (
                         <div className="flex flex-wrap items-center gap-1">
                             <Button
                                 variant="ghost"
@@ -457,6 +459,10 @@ export function SvgAnimationExplainer({
                             </Button>
                         </div>
                     )}
+                    {onToggleCollapse && (
+                        <CollapseButton collapsed={collapsed} onToggle={onToggleCollapse} label={L("动画", "Animation")} />
+                    )}
+                    </div>
                 </div>
             </CardHeader>
             <CardContent className="space-y-3" hidden={collapsed}>

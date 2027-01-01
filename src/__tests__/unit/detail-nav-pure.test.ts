@@ -13,8 +13,12 @@ import {
 } from "@/lib/detail-nav-history";
 import {
     DETAIL_NAV_BALL_DEFAULTS,
-    normalizeNavBallSettings,
+    NAV_BALL_PRESETS,
+    navBallFreePositionStyle,
+    navBallPresetPositionStyle,
     navBallVisualStyle,
+    normalizeNavBallSettings,
+    presetToFreePercent,
 } from "@/lib/detail-nav-ball";
 import {
     COLLAPSIBLE_SECTION_IDS,
@@ -55,7 +59,6 @@ describe("详情页导航 · 返回单槽交换", () => {
 
     it("★ A 导航到 B、B 滚到 C：返回 A 并把 C 记为下次目标；再返回 C", () => {
         const A: ScrollAnchor = { sectionId: "question", offset: 30, fallbackY: 30 };
-        const B: ScrollAnchor = { sectionId: "answer", offset: 0, fallbackY: 2400 };
         const C: ScrollAnchor = { sectionId: "takeaways", offset: 120, fallbackY: 2120 };
 
         // 从 A 跳 B：记录 A
@@ -114,8 +117,53 @@ describe("导航球外观设置", () => {
         expect(normalizeNavBallSettings({
             enabled: false, size: 60, borderColor: "#AABBCC", borderWidth: 3, fillColor: "#112233", fillOpacity: 40, iconColor: "#FFFFFF",
         })).toEqual({
+            ...DETAIL_NAV_BALL_DEFAULTS,
             enabled: false, size: 60, borderColor: "#aabbcc", borderWidth: 3, fillColor: "#112233", fillOpacity: 40, iconColor: "#ffffff",
         });
+    });
+
+    it("位置设置：默认固定右下角；自由拖动坐标 0~100 夹紧；坏方位回退右下角", () => {
+        expect(DETAIL_NAV_BALL_DEFAULTS.positionMode).toBe("preset");
+        expect(DETAIL_NAV_BALL_DEFAULTS.presetPosition).toBe("bottom-right");
+        expect(DETAIL_NAV_BALL_DEFAULTS.freeX).toBe(92);
+        expect(DETAIL_NAV_BALL_DEFAULTS.freeY).toBe(90);
+        expect(NAV_BALL_PRESETS.map((p) => p.id)).toEqual([
+            "top-left", "top-center", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-center", "bottom-right",
+        ]);
+
+        const bad = normalizeNavBallSettings({ positionMode: "weird", presetPosition: "center", freeX: 200, freeY: -10 });
+        expect(bad.positionMode).toBe("preset");
+        expect(bad.presetPosition).toBe("bottom-right");
+        expect(bad.freeX).toBe(100);
+        expect(bad.freeY).toBe(0);
+
+        const free = normalizeNavBallSettings({ positionMode: "free", presetPosition: "top-left", freeX: 33.3, freeY: 66.6 });
+        expect(free.positionMode).toBe("free");
+        expect(free.presetPosition).toBe("top-left");
+        expect(free.freeX).toBe(33.3);
+        expect(free.freeY).toBe(66.6);
+    });
+
+    it("固定方位定位：左/右/上/下用外边距，居中方位用 50% + translate", () => {
+        expect(navBallPresetPositionStyle("bottom-right")).toMatchObject({
+            right: "max(12px, env(safe-area-inset-right))",
+            bottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)",
+        });
+        expect(navBallPresetPositionStyle("bottom-right").transform).toBeUndefined();
+        expect(navBallPresetPositionStyle("top-left")).toMatchObject({
+            left: "max(12px, env(safe-area-inset-left))",
+            top: "max(12px, env(safe-area-inset-top))",
+        });
+        expect(navBallPresetPositionStyle("top-center")).toMatchObject({ left: "50%", transform: "translate(-50%, 0)" });
+        expect(navBallPresetPositionStyle("middle-right")).toMatchObject({ right: "max(12px, env(safe-area-inset-right))", top: "50%", transform: "translate(0, -50%)" });
+    });
+
+    it("自由拖动定位用百分比中心点；固定方位换算百分比用来起步", () => {
+        const s = { ...DETAIL_NAV_BALL_DEFAULTS, positionMode: "free" as const, freeX: 25, freeY: 75 };
+        expect(navBallFreePositionStyle(s)).toEqual({ left: "25%", top: "75%", transform: "translate(-50%, -50%)" });
+        expect(presetToFreePercent("top-left")).toEqual({ x: 10, y: 10 });
+        expect(presetToFreePercent("middle-right")).toEqual({ x: 90, y: 50 });
+        expect(presetToFreePercent("bottom-center")).toEqual({ x: 50, y: 90 });
     });
 
     it("样式：默认跟随主题（CSS 变量），自定义走内联色，边框为 0 时无边框", () => {

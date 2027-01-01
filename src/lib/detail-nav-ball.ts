@@ -1,9 +1,10 @@
 import type { CSSProperties } from "react";
 
 /**
- * 详情页悬浮导航球的显示与外观设置（【2026-12-30】）：
+ * 详情页悬浮导航球的显示、外观与位置设置（【2026-12-30】）：
  * 按设备存在 localStorage（电子书 / 手机 / 电脑各调各的，不进数据库、不进备份）。
- * 默认：显示、48px、2px 主题色边框、跟随主题的半透明填充（70%）。
+ * 默认：显示、48px、2px 主题色边框、跟随主题的半透明填充（70%）、固定右下角。
+ * 位置两种模式：固定方位（8 个方位可选）/ 自由拖动（按住圆球拖，松手记住中心点百分比）。
  */
 export interface DetailNavBallSettings {
     enabled: boolean;
@@ -19,7 +20,50 @@ export interface DetailNavBallSettings {
     fillOpacity: number;
     /** 图标颜色（#RRGGBB），null = 跟随主题（品牌色） */
     iconColor: string | null;
+    /** 位置模式：preset=固定方位（8 个可选），free=自由拖动 */
+    positionMode: NavBallPositionMode;
+    /** 固定方位模式下选定的方位（默认右下角） */
+    presetPosition: NavBallPreset;
+    /** 自由拖动模式：圆球中心相对视口的百分比（0~100） */
+    freeX: number;
+    freeY: number;
 }
+
+export type NavBallPositionMode = "preset" | "free";
+
+export type NavBallPreset =
+    | "top-left"
+    | "top-center"
+    | "top-right"
+    | "middle-left"
+    | "middle-right"
+    | "bottom-left"
+    | "bottom-center"
+    | "bottom-right";
+
+export interface NavBallPresetMeta {
+    id: NavBallPreset;
+    zh: string;
+    en: string;
+    row: "top" | "middle" | "bottom";
+    col: "left" | "center" | "right";
+}
+
+/** 8 个方位（按 3×3 网格顺序：上排 → 中排左右 → 下排；中间空着不放） */
+export const NAV_BALL_PRESETS: readonly NavBallPresetMeta[] = [
+    { id: "top-left", zh: "左上", en: "Top left", row: "top", col: "left" },
+    { id: "top-center", zh: "上中", en: "Top center", row: "top", col: "center" },
+    { id: "top-right", zh: "右上", en: "Top right", row: "top", col: "right" },
+    { id: "middle-left", zh: "左中", en: "Middle left", row: "middle", col: "left" },
+    { id: "middle-right", zh: "右中", en: "Middle right", row: "middle", col: "right" },
+    { id: "bottom-left", zh: "左下", en: "Bottom left", row: "bottom", col: "left" },
+    { id: "bottom-center", zh: "下中", en: "Bottom center", row: "bottom", col: "center" },
+    { id: "bottom-right", zh: "右下", en: "Bottom right", row: "bottom", col: "right" },
+];
+
+export const NAV_BALL_PRESET_MAP: Record<NavBallPreset, NavBallPresetMeta> = Object.fromEntries(
+    NAV_BALL_PRESETS.map((preset) => [preset.id, preset]),
+) as Record<NavBallPreset, NavBallPresetMeta>;
 
 export const DETAIL_NAV_BALL_STORAGE_KEY = "wn:detailNavBall:v1";
 export const DETAIL_NAV_BALL_EVENT = "wn:detail-nav-ball-change";
@@ -32,6 +76,10 @@ export const DETAIL_NAV_BALL_DEFAULTS: DetailNavBallSettings = {
     fillColor: null,
     fillOpacity: 70,
     iconColor: null,
+    positionMode: "preset",
+    presetPosition: "bottom-right",
+    freeX: 92,
+    freeY: 90,
 };
 
 export const NAV_BALL_SIZE_MIN = 40;
@@ -50,6 +98,9 @@ function normalizeColor(value: unknown): string | null {
 /** 把外部输入（localStorage 旧值/坏值）收窄成合法设置；缺失或非法项回退默认 */
 export function normalizeNavBallSettings(raw: unknown): DetailNavBallSettings {
     const source = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    const presetPosition = typeof source.presetPosition === "string" && source.presetPosition in NAV_BALL_PRESET_MAP
+        ? (source.presetPosition as NavBallPreset)
+        : DETAIL_NAV_BALL_DEFAULTS.presetPosition;
     return {
         enabled: typeof source.enabled === "boolean" ? source.enabled : DETAIL_NAV_BALL_DEFAULTS.enabled,
         size: clampNumber(source.size, NAV_BALL_SIZE_MIN, NAV_BALL_SIZE_MAX, DETAIL_NAV_BALL_DEFAULTS.size),
@@ -58,6 +109,10 @@ export function normalizeNavBallSettings(raw: unknown): DetailNavBallSettings {
         fillColor: normalizeColor(source.fillColor),
         fillOpacity: clampNumber(source.fillOpacity, 0, 100, DETAIL_NAV_BALL_DEFAULTS.fillOpacity),
         iconColor: normalizeColor(source.iconColor),
+        positionMode: source.positionMode === "free" ? "free" : "preset",
+        presetPosition,
+        freeX: clampNumber(source.freeX, 0, 100, DETAIL_NAV_BALL_DEFAULTS.freeX),
+        freeY: clampNumber(source.freeY, 0, 100, DETAIL_NAV_BALL_DEFAULTS.freeY),
     };
 }
 
@@ -122,5 +177,38 @@ export function navBallVisualStyle(settings: DetailNavBallSettings): {
         },
         icon: s.iconColor ? { color: s.iconColor } : undefined,
         iconClassName: s.iconColor ? "" : "text-brand",
+    };
+}
+
+/** 固定方位 → 外边距定位（尊重刘海/底部安全区）：用 left/right/top/bottom 贴合，居中方位用 50% + translate */
+export function navBallPresetPositionStyle(preset: NavBallPreset): CSSProperties {
+    const meta = NAV_BALL_PRESET_MAP[preset] ?? NAV_BALL_PRESET_MAP["bottom-right"];
+    const style: CSSProperties = {};
+    if (meta.col === "left") style.left = "max(12px, env(safe-area-inset-left))";
+    else if (meta.col === "right") style.right = "max(12px, env(safe-area-inset-right))";
+    else style.left = "50%";
+
+    if (meta.row === "top") style.top = "max(12px, env(safe-area-inset-top))";
+    else if (meta.row === "bottom") style.bottom = "calc(env(safe-area-inset-bottom, 0px) + 16px)";
+    else style.top = "50%";
+
+    const tx = meta.col === "center" ? "-50%" : "0";
+    const ty = meta.row === "middle" ? "-50%" : "0";
+    if (tx !== "0" || ty !== "0") style.transform = `translate(${tx}, ${ty})`;
+    return style;
+}
+
+/** 自由拖动：用视口百分比定位圆球中心（旋转/改窗口大小也在屏内）；拖动结束由组件换算成百分比 */
+export function navBallFreePositionStyle(settings: DetailNavBallSettings): CSSProperties {
+    const s = normalizeNavBallSettings(settings);
+    return { left: `${s.freeX}%`, top: `${s.freeY}%`, transform: "translate(-50%, -50%)" };
+}
+
+/** 固定方位对应的大致百分比（切换到「自由拖动」时从当前位置起步，避免圆球突然跳走） */
+export function presetToFreePercent(preset: NavBallPreset): { x: number; y: number } {
+    const meta = NAV_BALL_PRESET_MAP[preset] ?? NAV_BALL_PRESET_MAP["bottom-right"];
+    return {
+        x: meta.col === "left" ? 10 : meta.col === "right" ? 90 : 50,
+        y: meta.row === "top" ? 10 : meta.row === "bottom" ? 90 : 50,
     };
 }

@@ -19,7 +19,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { SectionHeading } from "@/components/error-detail/section-heading";
 import { CollapseButton } from "@/components/error-detail/collapse-button";
 import { DetailNavBall } from "@/components/error-detail/detail-nav-ball";
-import { FIXED_DETAIL_SECTION_IDS, type DetailSectionId } from "@/components/error-detail/detail-sections";
+import { FIXED_DETAIL_SECTION_IDS, detailSectionLabel, type DetailSectionId } from "@/components/error-detail/detail-sections";
 import { useDetailCollapse } from "@/lib/hooks/use-detail-collapse";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiClient } from "@/lib/api-client";
@@ -1549,14 +1549,20 @@ export default function ErrorDetailPage() {
                         </Card>
 
                         {/* 【2026-12-30】属性板块：知识点 + 试题信息 + 复习结果 */}
-                        <Card id="section-attrs" data-section="attrs" className="scroll-mt-4">
-                            <CardHeader>
-                                <SectionHeading
-                                    id="attrs"
-                                    language={language}
-                                    collapsed={collapsed.has("attrs")}
-                                    onToggleCollapse={() => toggleSection("attrs")}
-                                />
+                        <Card id="section-attrs" data-section="attrs" className={collapsed.has("attrs") ? "scroll-mt-4 !py-1.5" : "scroll-mt-4"}>
+                            <CardHeader className={collapsed.has("attrs") ? "!gap-0" : undefined}>
+                                <div className="flex items-center justify-between gap-2">
+                                    <SectionHeading
+                                        id="attrs"
+                                        language={language}
+                                        onToggleCollapse={() => toggleSection("attrs")}
+                                    />
+                                    <CollapseButton
+                                        collapsed={collapsed.has("attrs")}
+                                        onToggle={() => toggleSection("attrs")}
+                                        label={detailSectionLabel("attrs", language)}
+                                    />
+                                </div>
                             </CardHeader>
                             <CardContent className="space-y-4" hidden={collapsed.has("attrs")}>
                                 {/* 知识点标签 */}
@@ -1896,17 +1902,18 @@ export default function ErrorDetailPage() {
                                 理顺成一段话，**用斜体批注追加在原文后面**（她的原话一个字不动 —— 他拍板的），
                                 然后自动送进库。
                             没送过库时显示"还没送进库"；送过就显示 JL 编号。 */}
-                        <Card id="section-takeaways" data-section="takeaways" className="scroll-mt-4">
-                            <CardHeader>
+                        <Card id="section-takeaways" data-section="takeaways" className={collapsed.has("takeaways") ? "scroll-mt-4 !py-1.5" : "scroll-mt-4"}>
+                            <CardHeader className={collapsed.has("takeaways") ? "!gap-0" : undefined}>
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <SectionHeading
                                         id="takeaways"
                                         language={language}
-                                        collapsed={collapsed.has("takeaways")}
                                         onToggleCollapse={() => toggleSection("takeaways")}
                                         title={language === "zh" ? "日积月累" : "Takeaways"}
                                     />
-                                    <div className="flex flex-wrap items-center gap-2">
+                                    <div className="ml-auto flex items-center gap-2">
+                                        {!collapsed.has("takeaways") && (
+                                        <div className="flex flex-wrap items-center gap-2">
                                         {insight && (
                                             <span
                                                 className="font-mono text-xs text-muted-foreground"
@@ -1938,6 +1945,13 @@ export default function ErrorDetailPage() {
                                             {insightBusy === "direct" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}
                                             直送
                                         </Button>
+                                        </div>
+                                        )}
+                                        <CollapseButton
+                                            collapsed={collapsed.has("takeaways")}
+                                            onToggle={() => toggleSection("takeaways")}
+                                            label={detailSectionLabel("takeaways", language)}
+                                        />
                                     </div>
                                 </div>
                             </CardHeader>
@@ -2017,16 +2031,22 @@ export default function ErrorDetailPage() {
 
                     {/* Right Column: Analysis & Answer */}
                     <div className="space-y-6 min-w-0">
-                        <Card id="section-answer" data-section="answer" className="scroll-mt-4 border-primary/20">
-                            <CardHeader>
-                                <SectionHeading
-                                    id="answer"
-                                    language={language}
-                                    collapsed={collapsed.has("answer")}
-                                    onToggleCollapse={() => toggleSection("answer")}
-                                    title={t.detail.correctAnswer}
-                                    className="text-primary"
-                                />
+                        <Card id="section-answer" data-section="answer" className={collapsed.has("answer") ? "scroll-mt-4 border-primary/20 !py-1.5" : "scroll-mt-4 border-primary/20"}>
+                            <CardHeader className={collapsed.has("answer") ? "!gap-0" : undefined}>
+                                <div className="flex items-center justify-between gap-2">
+                                    <SectionHeading
+                                        id="answer"
+                                        language={language}
+                                        onToggleCollapse={() => toggleSection("answer")}
+                                        title={t.detail.correctAnswer}
+                                        className="text-primary"
+                                    />
+                                    <CollapseButton
+                                        collapsed={collapsed.has("answer")}
+                                        onToggle={() => toggleSection("answer")}
+                                        label={detailSectionLabel("answer", language)}
+                                    />
+                                </div>
                             </CardHeader>
                             <CardContent className="space-y-3" hidden={collapsed.has("answer")}>
                                 {/**
@@ -2068,15 +2088,21 @@ export default function ErrorDetailPage() {
                             </CardContent>
                         </Card>
 
-                        <Card id="section-analysis" data-section="analysis" className="scroll-mt-4">
-                            <CardHeader>
-                                <SectionHeading
-                                    id="analysis"
-                                    language={language}
-                                    collapsed={collapsed.has("analysis")}
-                                    onToggleCollapse={() => toggleSection("analysis")}
-                                    title={t.detail.analysis}
-                                />
+                        <Card id="section-analysis" data-section="analysis" className={collapsed.has("analysis") ? "scroll-mt-4 !py-1.5" : "scroll-mt-4"}>
+                            <CardHeader className={collapsed.has("analysis") ? "!gap-0" : undefined}>
+                                <div className="flex items-center justify-between gap-2">
+                                    <SectionHeading
+                                        id="analysis"
+                                        language={language}
+                                        onToggleCollapse={() => toggleSection("analysis")}
+                                        title={t.detail.analysis}
+                                    />
+                                    <CollapseButton
+                                        collapsed={collapsed.has("analysis")}
+                                        onToggle={() => toggleSection("analysis")}
+                                        label={detailSectionLabel("analysis", language)}
+                                    />
+                                </div>
                             </CardHeader>
                             <CardContent className="space-y-3" hidden={collapsed.has("analysis")}>
                                 <MdEditor
@@ -2105,15 +2131,21 @@ export default function ErrorDetailPage() {
                             </CardContent>
                         </Card>
 
-                        <Card id="section-mistake" data-section="mistake" className="scroll-mt-4">
-                            <CardHeader>
-                                <SectionHeading
-                                    id="mistake"
-                                    language={language}
-                                    collapsed={collapsed.has("mistake")}
-                                    onToggleCollapse={() => toggleSection("mistake")}
-                                    title={L("错因分析", "Mistake analysis")}
-                                />
+                        <Card id="section-mistake" data-section="mistake" className={collapsed.has("mistake") ? "scroll-mt-4 !py-1.5" : "scroll-mt-4"}>
+                            <CardHeader className={collapsed.has("mistake") ? "!gap-0" : undefined}>
+                                <div className="flex items-center justify-between gap-2">
+                                    <SectionHeading
+                                        id="mistake"
+                                        language={language}
+                                        onToggleCollapse={() => toggleSection("mistake")}
+                                        title={L("错因分析", "Mistake analysis")}
+                                    />
+                                    <CollapseButton
+                                        collapsed={collapsed.has("mistake")}
+                                        onToggle={() => toggleSection("mistake")}
+                                        label={detailSectionLabel("mistake", language)}
+                                    />
+                                </div>
                             </CardHeader>
                             <CardContent className="space-y-4" hidden={collapsed.has("mistake")}>
                                 <MdEditor
@@ -2162,15 +2194,14 @@ export default function ErrorDetailPage() {
                             例外：曾被"人工标已掌握"断开过的 ⇒ 显示原主题 + 「恢复关联」
                                   （他 2026-10-10 拍板：只有人工标记才断、而且能一键恢复）。 */}
                         {item.link && (item.link.role !== "lone" || linkPeerCard) && (
-                            <Card id="section-related" data-section="related" className="mt-6 scroll-mt-4">
-                                <CardHeader className="pb-3">
+                            <Card id="section-related" data-section="related" className={collapsed.has("related") ? "mt-6 scroll-mt-4 !py-1.5" : "mt-6 scroll-mt-4"}>
+                                <CardHeader className={collapsed.has("related") ? "!gap-0 !pb-0" : "pb-3"}>
                                     <CardTitle className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-lg">
-                                        <span className="flex items-center gap-1.5">
-                                            <CollapseButton
-                                                collapsed={collapsed.has("related")}
-                                                onToggle={() => toggleSection("related")}
-                                                label={L("关联", "Related")}
-                                            />
+                                        <span
+                                            className="flex select-none items-center gap-1.5"
+                                            onDoubleClick={(event) => { event.preventDefault(); toggleSection("related"); }}
+                                            title={L("双击关联标题可收起/展开", "Double-click to collapse/expand")}
+                                        >
                                             <Link2 className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
                                             <span
                                                 className="inline-block h-3 w-3 rounded-sm"
@@ -2181,6 +2212,7 @@ export default function ErrorDetailPage() {
                                             />
                                             {L("关联题目", "Related questions")}
                                         </span>
+                                        {!collapsed.has("related") && (<>
                                         {/* 【2026-10-12 他要的】「解散」= 这一组的主附关系**一次全断**。
                                             只在"这一组真的有关联"时出现（孤题、以及"被断开过"的那种都没有可解散的）。 */}
                                         {(item.link.role === "root" || item.link.role === "child") && (
@@ -2219,6 +2251,13 @@ export default function ErrorDetailPage() {
                                                         "It used to be attached to the question below",
                                                     )}
                                         </span>
+                                        </>) }
+                                        <CollapseButton
+                                            collapsed={collapsed.has("related")}
+                                            onToggle={() => toggleSection("related")}
+                                            label={detailSectionLabel("related", language)}
+                                            className="ml-auto"
+                                        />
                                     </CardTitle>
                                 </CardHeader>
                                 <CardContent className="space-y-4" hidden={collapsed.has("related")}>
