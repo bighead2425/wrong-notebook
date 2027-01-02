@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     mockChatText: vi.fn(),
+    mockChatVision: vi.fn(),
     mockGetAppConfig: vi.fn(),
 }));
 
@@ -21,7 +22,7 @@ vi.mock("@/lib/ai/text-chat", () => {
             this.name = "TextChatError";
         }
     }
-    return { chatText: mocks.mockChatText, TextChatError };
+    return { chatText: mocks.mockChatText, chatVision: mocks.mockChatVision, TextChatError };
 });
 
 import { generateSvgAnimation, generateSvgNarration } from "@/lib/ai/svg-animation-service";
@@ -210,5 +211,47 @@ describe("generateSvgNarration（重写演讲稿）", () => {
         mocks.mockChatText.mockRejectedValueOnce(abort);
         const timeout = await generateSvgNarration(FIELDS, SVG_WITH_NARRATION);
         expect(timeout).toMatchObject({ ok: false, reason: "timeout" });
+    });
+});
+
+
+describe("generateSvgAnimation · 题目配图参考（2027-01-02）", () => {
+    const FIGURE = `data:image/png;base64,${"A".repeat(64)}`;
+    const FIG_SVG = '<figure_svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 60"><rect x="5" y="5" width="30" height="20" stroke="#000" fill="none"/><text x="5" y="50" font-size="14">A</text></svg></figure_svg>';
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.mockGetAppConfig.mockReturnValue({ timeouts: { svgAnimation: 123456, analyze: 111 }, prompts: {} });
+    });
+
+    it("有配图：先用视觉模型把图整理成干净 SVG，再把配图参考注入动画提示词；来源哈希不含配图", async () => {
+        mocks.mockChatVision.mockResolvedValue(FIG_SVG);
+        mocks.mockChatText.mockResolvedValue(VALID);
+        const r = await generateSvgAnimation({ ...FIELDS, figureImage: FIGURE });
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(mocks.mockChatVision).toHaveBeenCalledTimes(1);
+        expect(mocks.mockChatVision.mock.calls[0][0]).toEqual(expect.objectContaining({ imageBase64: FIGURE, timeoutMs: 111 }));
+        const system = mocks.mockChatText.mock.calls[0][0].system;
+        expect(system).toContain("题目配图如下");
+        expect(system).toContain('<rect x="5" y="5"');
+        // 配图不参与来源哈希：与不带配图时的哈希一致
+        expect(getEmbeddedSourceHash(r.svgAnimation)).toBe(sourceHashOf(FIELDS));
+    });
+
+    it("视觉预处理失败：继续生成动画，提示词里配图是占位文字（不阻断）", async () => {
+        mocks.mockChatVision.mockRejectedValue(new Error("vision down"));
+        mocks.mockChatText.mockResolvedValue(VALID);
+        const r = await generateSvgAnimation({ ...FIELDS, figureImage: FIGURE });
+        expect(r.ok).toBe(true);
+        expect(mocks.mockChatText.mock.calls[0][0].system).toContain("本题没有配图");
+    });
+
+    it("配图 data URL 非法：不调视觉模型，按没有配图生成", async () => {
+        mocks.mockChatText.mockResolvedValue(VALID);
+        const r = await generateSvgAnimation({ ...FIELDS, figureImage: "not-a-data-url" });
+        expect(r.ok).toBe(true);
+        expect(mocks.mockChatVision).not.toHaveBeenCalled();
+        expect(mocks.mockChatText.mock.calls[0][0].system).toContain("本题没有配图");
     });
 });

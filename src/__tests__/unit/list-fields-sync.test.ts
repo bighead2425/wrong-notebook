@@ -77,8 +77,8 @@ describe('列表接口字段清单 · 与 schema 的同步护栏', () => {
         ).toEqual({ missing: [], extra: [] });
     });
 
-    it('★ 被排除的**只有题图**一个 —— 别拿这个清单当"想省就省"的后门', () => {
-        expect([...LIST_ITEM_OMITTED]).toEqual(['originalImageUrl']);
+    it('★ 被排除的只有重型图片列（原图 / 整理后的题图）—— 别拿这个清单当"想省就省"的后门', () => {
+        expect([...LIST_ITEM_OMITTED]).toEqual(['originalImageUrl', 'figureImage']);
     });
 
     it('★ 清单里不许有重复（重复说明手抖贴了两遍）', () => {

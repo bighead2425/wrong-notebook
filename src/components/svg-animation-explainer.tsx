@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { getSpeechMode, seedSpeechUrls } from "@/lib/cloud-speech";
 import { SvgAnimationPlayer } from "@/components/svg-animation-player";
 import { CollapseButton } from "@/components/error-detail/collapse-button";
+import { resolveFigureInputForAi } from "@/lib/figure-client";
 
 /**
  * 错题详情页「动画讲解」卡片（【2026-12-27】）。
@@ -42,6 +43,10 @@ interface SvgAnimationExplainerProps {
     sourceHash: string;
     hasQuestionText: boolean;
     onChange: (svgAnimation: string | null) => void;
+    /** 【2027-01-02 动画看配图】题图来源：整理图优先，否则按橙框坐标从原图现裁（都没有则不带图） */
+    figureImage?: string | null;
+    cropRegions?: string | null;
+    originalImageUrl?: string | null;
     /** 【2026-12-30】详情页板块折叠：传了 onToggleCollapse 才在标题左侧显示折叠三角 */
     collapsed?: boolean;
     onToggleCollapse?: () => void;
@@ -79,6 +84,9 @@ export function SvgAnimationExplainer({
     sourceHash,
     hasQuestionText,
     onChange,
+    figureImage = null,
+    cropRegions = null,
+    originalImageUrl = null,
     collapsed = false,
     onToggleCollapse,
 }: SvgAnimationExplainerProps) {
@@ -277,10 +285,20 @@ export function SvgAnimationExplainer({
         pollErrorsRef.current = 0;
         idlePollsRef.current = 0;
         try {
+            // 【2027-01-02 动画看配图】先按"整理图优先，否则橙框现裁（多张横向拼接）"准备题图；失败不影响生成
+            let figureDataUrl: string | null = null;
+            try {
+                figureDataUrl = await resolveFigureInputForAi({ figureImage, cropRegions, originalImageUrl });
+            } catch (figErr) {
+                console.warn("[SvgAnimation] resolve figure failed, continue without figure", figErr);
+            }
             // 只负责"启动任务"：服务端登记后立即返回（202 generating），不等 AI 生成完
             const res = await apiClient.post<JobStatusResponse & { svgAnimation?: string }>(
                 `/api/error-items/${errorItemId}/svg-animation`,
-                feedback ? { feedback } : {},
+                {
+                    ...(feedback ? { feedback } : {}),
+                    ...(figureDataUrl ? { figureDataUrl } : {}),
+                },
                 { timeout: START_TIMEOUT_MS },
             );
             // 兼容一次性返回（防御性）

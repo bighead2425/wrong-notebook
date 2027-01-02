@@ -204,6 +204,19 @@ describe("POST /api/error-items/:id/svg-animation （异步启动）", () => {
         await waitFor(async () => (await (await GET(getReq(), ctx())).json()).state === "error");
         expect((await (await GET(getReq(), ctx())).json()).message).toContain("db busy");
     });
+
+    it("题图参考：figureDataUrl 合法时进 fields.figureImage；非法/过大当没带（不阻断生成）", async () => {
+        const validFigure = `data:image/png;base64,${"A".repeat(64)}`;
+        mocks.mockGenerate.mockResolvedValue({ ok: true, svgAnimation: "<svg>动画</svg>" });
+        await POST(postReq({ figureDataUrl: validFigure }), ctx());
+        await waitFor(() => mocks.mockErrorItem.update.mock.calls.length > 0);
+        expect(mocks.mockGenerate.mock.calls.at(-1)?.[0]).toMatchObject({ figureImage: validFigure });
+
+        resetSvgAnimationJobsForTest();
+        await POST(postReq({ figureDataUrl: "not-an-image" }), ctx());
+        await waitFor(() => mocks.mockErrorItem.update.mock.calls.length > 1);
+        expect(mocks.mockGenerate.mock.calls.at(-1)?.[0]).not.toHaveProperty("figureImage");
+    });
 });
 
 describe("GET /api/error-items/:id/svg-animation （状态查询）", () => {
