@@ -710,20 +710,36 @@ export default function ErrorDetailPage() {
     /** 审核页点「保存」：只覆盖分析类字段，题号/打印次数/所属本不动 */
     const handleReanalyzeSave = async (data: ParsedQuestionWithSubject) => {
         if (!item) return;
-        await apiClient.put(`/api/error-items/${item.id}`, {
-            questionText: data.questionText,
-            answerText: data.answerText,
-            analysis: data.analysis,
-            knowledgePoints: data.knowledgePoints,
-            /* 【2026-10-31】重新分析给的是坐标，一起送过去，否则又要靠名字猜册 */
-            ...(data.knowledgeRefs ? { knowledgeRefs: data.knowledgeRefs } : {}),
-            ...(data.bookReason ? { bookReason: data.bookReason } : {}),
-            wrongAnswerText: data.wrongAnswerText,
-            mistakeAnalysis: data.mistakeAnalysis,
-            mistakeStatus: data.mistakeStatus,
-        });
-        setReanalyzeData(null);
-        await fetchItem(item.id);
+        try {
+            await apiClient.put(`/api/error-items/${item.id}`, {
+                questionText: data.questionText,
+                answerText: data.answerText,
+                analysis: data.analysis,
+                knowledgePoints: data.knowledgePoints,
+                /* 【2026-10-31】重新分析给的是坐标，一起送过去，否则又要靠名字猜册 */
+                ...(data.knowledgeRefs ? { knowledgeRefs: data.knowledgeRefs } : {}),
+                ...(data.bookReason ? { bookReason: data.bookReason } : {}),
+                wrongAnswerText: data.wrongAnswerText,
+                mistakeAnalysis: data.mistakeAnalysis,
+                mistakeStatus: data.mistakeStatus,
+            });
+            /**
+             * 【2027-01-02 修】把详情页各编辑框的本地状态同步成刚保存的 AI 结果。
+             * 原来只 fetchItem(item.id) 更新 item；而初始化 effect 依赖 [item?.id]，同题 id 不变不重跑
+             * ⇒ 题干/答案/解析/错因的编辑器还显示保存前的旧内容（新题常是空的，看起来像"保存后解析没了"，
+             * 其实库里已有，刷新才出来）。这里显式用保存的 data 覆盖本地输入态，再把服务端权威值拉回来。
+             */
+            setQuestionInput(data.questionText ?? "");
+            setAnswerInput(data.answerText ?? "");
+            setAnalysisInput(data.analysis ?? "");
+            setMistakeAnalysisInput(data.mistakeAnalysis ?? "");
+            setReanalyzeData(null);
+            await fetchItem(item.id);
+        } catch (error) {
+            console.error(error);
+            // 交给 CorrectionEditor 的保存按钮统一提示并保持审核页打开（不要静默吞掉）
+            throw error;
+        }
         // 【2026-09-29】成功不再弹窗（同上）：审核页会关闭、列表会刷新，本身就是反馈
     };
 

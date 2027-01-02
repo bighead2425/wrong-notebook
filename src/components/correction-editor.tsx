@@ -296,6 +296,9 @@ export function CorrectionEditor({ initialData, onSave, onCancel, imagePreview, 
                                 /** 【2026-10-22】存成功了就别再算"脏" —— 否则离开时还会弹"没保存" */
                                 setDirty(false);
                                 firstRun.current = true;
+                            } catch (error) {
+                                console.error('[CorrectionEditor] Save failed:', error);
+                                alert(t.common?.messages?.saveFailed || 'Save failed');
                             } finally {
                                 setIsSaving(false);
                             }
@@ -499,18 +502,6 @@ export function CorrectionEditor({ initialData, onSave, onCancel, imagePreview, 
                                         <SelectItem value="unknown">{t.editor.mistakeStatuses?.unknown || "未判断"}</SelectItem>
                                     </SelectContent>
                                 </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <Label>{t.editor.wrongAnswerText || "错误解答原文"}</Label>
-                                <MdEditor
-                                    value={data.wrongAnswerText || ""}
-                                    onChange={(md) => setData({
-                                        ...data,
-                                        wrongAnswerText: md,
-                                        mistakeStatus: md.trim() ? "wrong_attempt" : data.mistakeStatus,
-                                    })}
-                                    minHeightPx={110}
-                                />
                             </div>
                             <div className="space-y-2">
                                 <Label>{t.editor.mistakeAnalysis || "错因分析"}</Label>

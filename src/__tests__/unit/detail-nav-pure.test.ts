@@ -158,9 +158,13 @@ describe("导航球外观设置", () => {
         expect(navBallPresetPositionStyle("middle-right")).toMatchObject({ right: "max(12px, env(safe-area-inset-right))", top: "50%", transform: "translate(0, -50%)" });
     });
 
-    it("自由拖动定位用百分比中心点；固定方位换算百分比用来起步", () => {
+    it("自由拖动定位用百分比中心点并 clamp 在屏内；固定方位换算百分比用来起步", () => {
         const s = { ...DETAIL_NAV_BALL_DEFAULTS, positionMode: "free" as const, freeX: 25, freeY: 75 };
-        expect(navBallFreePositionStyle(s)).toEqual({ left: "25%", top: "75%", transform: "translate(-50%, -50%)" });
+        expect(navBallFreePositionStyle(s)).toEqual({
+            left: "clamp(30px, 25%, calc(100vw - 30px))",
+            top: "clamp(30px, 75%, calc(100vh - 30px))",
+            transform: "translate(-50%, -50%)",
+        });
         expect(presetToFreePercent("top-left")).toEqual({ x: 10, y: 10 });
         expect(presetToFreePercent("middle-right")).toEqual({ x: 90, y: 50 });
         expect(presetToFreePercent("bottom-center")).toEqual({ x: 50, y: 90 });

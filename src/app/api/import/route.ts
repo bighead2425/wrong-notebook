@@ -68,6 +68,8 @@ interface ImportData {
         masteryLevel: number;
         gradeSemester: string | null;
         paperLevel: string | null;
+        /** 【2026-12-29 打印自带小图】备份里可能没有（旧备份默认打印） */
+        printFigure?: boolean | null;
         createdAt: string;
         updatedAt: string;
         tags: Array<{ id: string; name: string; subject: string }>;
@@ -301,6 +303,7 @@ export async function POST(req: Request) {
                         masteryLevel: safeMasteryLevel(item.masteryLevel),
                         gradeSemester: item.gradeSemester,
                         paperLevel: item.paperLevel,
+                        ...(typeof item.printFigure === "boolean" ? { printFigure: item.printFigure } : {}),
                         createdAt: safeParseDate(item.createdAt),
                     },
                 });

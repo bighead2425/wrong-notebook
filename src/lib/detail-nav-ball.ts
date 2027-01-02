@@ -198,10 +198,15 @@ export function navBallPresetPositionStyle(preset: NavBallPreset): CSSProperties
     return style;
 }
 
-/** 自由拖动：用视口百分比定位圆球中心（旋转/改窗口大小也在屏内）；拖动结束由组件换算成百分比 */
+/** 自由拖动：用视口百分比定位圆球中心，并用 clamp 把中心夹在「边距+半径」内（换窗口/旋转也在屏内） */
 export function navBallFreePositionStyle(settings: DetailNavBallSettings): CSSProperties {
     const s = normalizeNavBallSettings(settings);
-    return { left: `${s.freeX}%`, top: `${s.freeY}%`, transform: "translate(-50%, -50%)" };
+    const minCenter = 6 + s.size / 2;
+    return {
+        left: `clamp(${minCenter}px, ${s.freeX}%, calc(100vw - ${minCenter}px))`,
+        top: `clamp(${minCenter}px, ${s.freeY}%, calc(100vh - ${minCenter}px))`,
+        transform: "translate(-50%, -50%)",
+    };
 }
 
 /** 固定方位对应的大致百分比（切换到「自由拖动」时从当前位置起步，避免圆球突然跳走） */
