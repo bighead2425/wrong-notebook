@@ -9,6 +9,7 @@ import { createLogger } from "@/lib/logger";
 import { generateSvgAnimation, type GenerateSvgAnimationResult } from "@/lib/ai/svg-animation-service";
 import type { SvgAnimationPromptFields } from "@/lib/ai/svg-animation-prompt";
 import { prewarmSpeechForSvg } from "@/lib/tts/prewarm";
+import { isValidFigureImageDataUrl } from "@/lib/figure";
 import {
     cancelSvgAnimationJob,
     finishSvgAnimationJobError,
@@ -117,8 +118,10 @@ export async function POST(req: Request, { params }: RouteContext) {
         const job = startSvgAnimationJob(key);
         if (!job) return conflict("这道题的动画讲解正在生成中，请稍候");
 
-        const body = (await req.json().catch(() => null)) as { feedback?: unknown } | null;
+        const body = (await req.json().catch(() => null)) as { feedback?: unknown; figureDataUrl?: unknown } | null;
         const feedback = typeof body?.feedback === 'string' ? body.feedback.trim().slice(0, MAX_FEEDBACK_LENGTH) : '';
+        // 【2027-01-02 动画看配图】前端按"整理图优先，否则橙框现裁"送来的题图；非法/过大当没给
+        const figureImage = isValidFigureImageDataUrl(body?.figureDataUrl) ? body.figureDataUrl : undefined;
         const template = getAppConfig().prompts?.svgAnimation;
         const fields: SvgAnimationPromptFields = {
             questionText: item.questionText,
@@ -126,6 +129,7 @@ export async function POST(req: Request, { params }: RouteContext) {
             analysis: item.analysis,
             mistakeAnalysis: item.mistakeAnalysis,
             wrongAnswerText: item.wrongAnswerText,
+            ...(figureImage ? { figureImage } : {}),
         };
 
         // 后台继续跑；不等它结束再响应（长连接会被手机/WebView 掐断）

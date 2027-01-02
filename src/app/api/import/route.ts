@@ -6,6 +6,7 @@ import { unauthorized, internalError, badRequest, forbidden } from "@/lib/api-er
 import { createLogger } from "@/lib/logger";
 
 import { resolveDataUser } from "@/lib/data-owner";
+import { isValidFigureImageDataUrl, normalizeFigureAlign, normalizeFigureImageSource } from "@/lib/figure";
 const logger = createLogger('api:import');
 
 interface ImportData {
@@ -70,6 +71,10 @@ interface ImportData {
         paperLevel: string | null;
         /** 【2026-12-29 打印自带小图】备份里可能没有（旧备份默认打印） */
         printFigure?: boolean | null;
+        /** 【2027-01-02 题图整理】旧备份没有；非法/超大的 figureImage 丢弃（回退坐标现裁） */
+        figureImage?: string | null;
+        figureImageSource?: string | null;
+        figureAlign?: string | null;
         createdAt: string;
         updatedAt: string;
         tags: Array<{ id: string; name: string; subject: string }>;
@@ -304,6 +309,13 @@ export async function POST(req: Request) {
                         gradeSemester: item.gradeSemester,
                         paperLevel: item.paperLevel,
                         ...(typeof item.printFigure === "boolean" ? { printFigure: item.printFigure } : {}),
+                        ...(isValidFigureImageDataUrl(item.figureImage)
+                            ? {
+                                  figureImage: item.figureImage,
+                                  figureImageSource: normalizeFigureImageSource(item.figureImageSource) ?? "upload",
+                              }
+                            : {}),
+                        ...(typeof item.figureAlign === "string" ? { figureAlign: normalizeFigureAlign(item.figureAlign) } : {}),
                         createdAt: safeParseDate(item.createdAt),
                     },
                 });

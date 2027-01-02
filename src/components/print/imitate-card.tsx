@@ -13,6 +13,7 @@ import type { VolumeKind } from '@/lib/volume-code';
 import type { PromoteDirection } from '@/lib/manage-type';
 import type { ReviewMark } from '@/lib/scan-marking';
 import { useFigureImages } from './use-print-images';
+import { figureAlignToFlex } from '@/lib/figure';
 import { MissingQuestionBlock, ReviewQuestionBlock, VolumeHeader } from './review-card';
 import { HighlightBox, MasteryToggleBox, MASTERY_BOX_SIZE_MM, ScanBlockFrame, ScanPlusButton } from './scan-overlay';
 
@@ -110,7 +111,7 @@ export function ImitateSegments({
                             <span style={{ flex: 1, height: '0.7mm', background: '#111' }} />
                         </div>
                     ) : s.kind === 'figure' ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2mm' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2mm', alignItems: figureAlignToFlex(theme.figureAlign) }}>
                             {figures.map((url, i) => (
                                 <div
                                     key={i}

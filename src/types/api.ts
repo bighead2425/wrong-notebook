@@ -78,6 +78,12 @@ export interface ErrorItem {
     svgAnimation?: string | null;
     /** 【2026-12-29 打印自带小图】打印时是否印橙框圈出的题图；null/true=印，false=不印 */
     printFigure?: boolean | null;
+    /** 【2027-01-02 题图整理】整理后的题图 data URL（详情接口/打印 withImages=1 才有；列表默认不带） */
+    figureImage?: string | null;
+    /** 整理来源：ai / erase / upload；null=没有整理图 */
+    figureImageSource?: string | null;
+    /** 打印对齐：left / center / right；null=left（深挖纸与模仿纸生效） */
+    figureAlign?: string | null;
     mistakeStatus?: 'not_attempted' | 'wrong_attempt' | 'unknown' | string | null;
     knowledgePoints?: string | null;
 

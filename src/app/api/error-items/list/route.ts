@@ -552,8 +552,8 @@ export async function GET(req: Request) {
              */
             select: {
                 ...Object.fromEntries(LIST_ITEM_SCALARS.map((f) => [f, true])),
-                // ⚠️ 题图**默认不给**；只有 `?withImages=1`（打印预览）才带回来
-                ...(withImages ? { originalImageUrl: true } : {}),
+                // ⚠️ 重型图片列**默认不给**；只有 `?withImages=1`（打印预览）才带走原图与整理后的题图
+                ...(withImages ? { originalImageUrl: true, figureImage: true } : {}),
                 notebook: true,
                 tags: true,
             } as Prisma.ErrorItemSelect,

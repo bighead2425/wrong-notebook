@@ -331,6 +331,9 @@ export function ScanItemPanel({
                 svgAnimation={item.svgAnimation}
                 sourceHash={sourceHashOf(item)}
                 hasQuestionText={Boolean(item.questionText?.trim())}
+                figureImage={item.figureImage}
+                cropRegions={item.cropRegions}
+                originalImageUrl={item.originalImageUrl}
                 onChange={(svg) => setItem((prev) => (prev ? { ...prev, svgAnimation: svg } : prev))}
             />
 

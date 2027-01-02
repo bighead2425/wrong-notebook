@@ -192,6 +192,7 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
                 { name: 'answer_text', description: "答案（可空）" },
                 { name: 'analysis', description: "解析（可空）" },
                 { name: 'mistake_context', description: "她的错因分析与错误解答原文（没有时是占位文字）" },
+                { name: 'figure_reference', description: "题目配图（由题图整理出的干净 SVG；没有配图或预处理失败时是占位文字）" },
                 { name: 'feedback', description: "换一版时勾选/填写的不满意原因（没有时是占位文字）" },
             ];
         }

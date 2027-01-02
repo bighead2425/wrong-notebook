@@ -28,12 +28,16 @@ export const DEFAULT_SVG_ANIMATION_TEMPLATE = `【角色与核心任务 (ROLE AN
 【她的错因与当时的想法 (MISTAKE)】
 {{mistake_context}}
 
+【题目配图 (FIGURE)】
+{{figure_reference}}
+
 【动画要求】
 - 先判断题目的难度，自选篇幅（三档）：简单题 2~4 步、每步 4~6 秒、总长不超过 30 秒；普通题 3~6 步、每步 4~7 秒、总长不超过 45 秒；复杂题（多问、多步推理、几何证明等）6~9 步、每步 4~8 秒、总长不超过 75 秒（任何情况都不超过 90 秒）。动画只播放一遍，全部元素使用 fill="freeze"，结束时停在完整的解题结论画面。
 - 【版面硬约束】画布 800×500。所有图形与标注必须落在安全区：x 在 30~770 之间、y 在 30~405 之间；底部 y=420~500 整条只留给字幕（黑底或深色底通栏 rect + 白色/浅色文字），任何图形、算式、标注都不得画进这条区域。
 - 推荐布局：左侧 x=30~520 画图/线段图/表格，右侧 x=540~770 写算式与结论；先想好每个元素的坐标再写，坐标取整数。
 - 标注文字宽度按"字数 × 字号"估算（一个汉字约 1 个字号宽，数字/字母约 0.6 个字号宽）：放不下就减小字号、换行或缩短文字；文字不得超出安全区，也不要压在线条或图形上。
 - 如果上面给了「她的错因与当时的想法」，至少用一步专门讲她当时想岔的地方（先说清正确做法，再点出容易错在哪，语气亲切、不挖苦、不写"你怎么这么笨"一类评价）；没有错因时按标准解法讲。
+- 如果上面给了「题目配图」（由 AI 从原题配图整理出的干净 SVG），动画中的图形必须与配图一致：形状、标注、位置关系不得偏离，也不能漏画或添画元素；没有配图时按题目文字条件画图。
 - 每一步在画面底部字幕区显示该步的讲解文字（简体中文，每行不超过 24 个字，最多两行），进入下一步时替换为新字幕；字幕 begin 时间与讲解稿一致。
 - 动画中的全部文字（标题、标注、表头、字幕和结论）使用简体中文。
 - 画面与讲解同步：逐步画出辅助线、标出已知条件、高亮正在讲解的部分、移动或变换图形、写出关键算式。几何题按题目条件画图；非几何题用线段图、数轴、表格、示意图或算式推导等合适的形式。
@@ -65,6 +69,8 @@ export interface SvgAnimationPromptFields {
     analysis?: string | null;
     mistakeAnalysis?: string | null;
     wrongAnswerText?: string | null;
+    /** 【2027-01-02】前端按（整理图优先，否则橙框现裁）送来的题图 data URL；只用于配图参考，不参与来源哈希 */
+    figureImage?: string | null;
 }
 
 function replaceVariables(template: string, variables: Record<string, string>): string {
@@ -89,6 +95,7 @@ export function buildSvgAnimationPrompt(
     fields: SvgAnimationPromptFields,
     customTemplate?: string | null,
     feedback?: string | null,
+    figureReference?: string | null,
 ): { system: string; user: string } {
     const template = (customTemplate || '').trim() ? customTemplate! : DEFAULT_SVG_ANIMATION_TEMPLATE;
     const system = replaceVariables(template, {
@@ -96,6 +103,7 @@ export function buildSvgAnimationPrompt(
         answer_text: (fields.answerText || '').trim() || '（无）',
         analysis: (fields.analysis || '').trim() || '（无）',
         mistake_context: buildMistakeContext(fields),
+        figure_reference: (figureReference || '').trim() || '（本题没有配图，按题目文字条件画图）',
         feedback: (feedback || '').trim() || '（无特别要求）',
     }).trim();
     return { system, user: SVG_ANIMATION_REQUEST };

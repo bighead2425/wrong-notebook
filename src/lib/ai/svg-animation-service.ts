@@ -26,6 +26,8 @@ import {
 } from "@/lib/ai/svg-animation-prompt";
 import { embedNarration, embedSourceHash, parseNarration, sanitizeSvgAnimation, sourceHashOf } from "@/lib/svg-animation";
 import { lintSvgAnimationLayout } from "@/lib/svg-animation-layout";
+import { generateCleanFigure } from "@/lib/ai/figure-clean-service";
+import { isValidFigureImageDataUrl } from "@/lib/figure";
 import { createLogger } from "@/lib/logger";
 
 const logger = createLogger('ai:svg-animation');
@@ -79,13 +81,34 @@ function isBudgetRejected(error: unknown): boolean {
  * 生成一段错题动画讲解。绝不抛错：调用方按 `reason` 映射状态码。
  * 成功时已写入 `<metadata id="source-hash">`（题目改过能提示对不上）。
  */
+/**
+ * 把送来的题图整理成动画可参考的配图文本（干净 SVG）。任何失败都返回 null 并记日志：
+ * 宁可这一次动画不带配图参考，也不要因为配图预处理失败而整段讲不出来。
+ */
+async function buildFigureReferenceForAnimation(figureImage?: string | null): Promise<string | null> {
+    if (!figureImage || !isValidFigureImageDataUrl(figureImage)) return null;
+    try {
+        const cleaned = await generateCleanFigure(figureImage);
+        if (cleaned.ok) {
+            return `题目配图如下（SVG，已去除手写痕迹；动画中的图形须与之一致）：\n${cleaned.svg}`;
+        }
+        logger.warn({ reason: cleaned.reason, message: cleaned.message }, 'Animation figure pre-clean failed, continue without figure');
+    } catch (error) {
+        logger.warn({ error: error instanceof Error ? error.message : String(error) }, 'Animation figure pre-clean threw, continue without figure');
+    }
+    return null;
+}
+
 export async function generateSvgAnimation(
     fields: SvgAnimationPromptFields,
     options: GenerateSvgAnimationOptions = {},
 ): Promise<GenerateSvgAnimationResult> {
     if (!(fields.questionText || '').trim()) return { ok: false, reason: 'empty-question' };
 
-    const prompt = buildSvgAnimationPrompt(fields, options.template, options.feedback);
+    // 【2027-01-02 动画看配图】有题图（前端按"整理图优先，否则橙框现裁"送来）时，先让视觉模型
+    // 把图整理成干净 SVG（过滤手写），作为 {{figure_reference}} 注入动画提示词；失败不挡动画生成。
+    const figureReference = await buildFigureReferenceForAnimation(fields.figureImage);
+    const prompt = buildSvgAnimationPrompt(fields, options.template, options.feedback, figureReference);
     const timeoutMs = getAppConfig().timeouts?.svgAnimation || DEFAULT_TIMEOUT_MS;
     const budget = initialBudget();
     const hash = sourceHashOf(fields);

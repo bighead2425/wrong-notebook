@@ -124,15 +124,22 @@ export const LIST_ITEM_SCALARS = [
      * 打印预览走列表接口取题，必须在这里登记才能传到打印卡片。
      */
     'printFigure',
+    /**
+     * 【2027-01-02 题图整理】整理来源与打印对齐（小字段，列表/打印预览都可带）。
+     * figureImage（整理后的图 base64）与 originalImageUrl 一样属于重型图片列，放 LIST_ITEM_OMITTED，
+     * 只有 ?withImages=1（打印预览/详情）才取。
+     */
+    'figureImageSource',
+    'figureAlign',
     'createdAt',
     'updatedAt',
     'parentId',
 ] as const;
 
 /**
- * **唯一被排除的字段**：题图（base64）。
+ * **被排除的重型图片列**（base64）：原图 originalImageUrl 与整理后的题图 figureImage。
  *
- * ⚠️ 排除它**不是为了省几个字节** —— 它单张最大约 1.37MB，是其它 37 个字段加起来的几百倍。
- * 需要它的调用方传 `?withImages=1`。
+ * ⚠️ 单张可达约 1.37MB（原图）/ 约 1.5MB（整理图），不能塞进列表接口的每一行。
+ * 需要它们的调用方传 `?withImages=1`（打印预览）；详情页走 /api/error-items/[id] 整行返回。
  */
-export const LIST_ITEM_OMITTED = ['originalImageUrl'] as const;
+export const LIST_ITEM_OMITTED = ['originalImageUrl', 'figureImage'] as const;

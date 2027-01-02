@@ -62,6 +62,7 @@ import {
 } from '@/lib/deep-dive-card';
 // 题图缩放的归一化（30–180%）与复练纸共用同一处实现，别抄一份
 import { normalizeFigureScale } from '@/lib/review-card';
+import { figureAlignToFlex } from '@/lib/figure';
 import { useFigureImages } from './use-print-images';
 import { PromoteBox } from './promote-box';
 
@@ -427,6 +428,8 @@ export function DeepDiveCard({
                             display: 'flex',
                             flexWrap: 'wrap',
                             alignItems: 'flex-start',
+                            // 【2027-01-02 题图整理】打印对齐：左（默认）/ 居中 / 居右
+                            justifyContent: figureAlignToFlex(item.figureAlign),
                             gap: '2mm',
                             marginTop: '2mm',
                             flexShrink: 0,

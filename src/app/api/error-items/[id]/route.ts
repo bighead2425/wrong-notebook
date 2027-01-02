@@ -40,6 +40,7 @@ import { sameScheduleDay, scheduleFromStatus } from '@/lib/review-schedule';
  *   函数体与单测都还留在那个文件里（那是当年规则的唯一记录，**别删**）。
  */
 import { isPreMastered, planAfterReview, planAfterUnmaster, shouldAutoMaster } from '@/lib/level-settle';
+import { isValidFigureImageDataUrl, normalizeFigureAlign, normalizeFigureImageSource } from '@/lib/figure';
 // 【2026-10-10】"已掌握"要过一遍题间从属关系规则（人工标记才断开关联、主题向下传播）
 import type { LinkOp } from "@/lib/item-link";
 import { applyLinkOps, applyMastery, loadLinkView, planMasteryChange } from "@/lib/item-link-store";
@@ -187,6 +188,10 @@ export async function PUT(
             deepNudgeDismissed,
             /** 【2026-12-29 打印自带小图】只接受布尔值；非布尔当没传（与其它可选字段同一规矩） */
             printFigure,
+            /** 【2027-01-02 题图整理】整理后的题图 data URL（string=保存 / null=删除回退坐标图）、来源、打印对齐 */
+            figureImage,
+            figureImageSource,
+            figureAlign,
         } = body;
 
         const errorItem = await prisma.errorItem.findUnique({
@@ -237,6 +242,28 @@ export async function PUT(
         if (mistakeAnalysis !== undefined) updateData.mistakeAnalysis = mistakeAnalysis || null;
         if (userNotes !== undefined) updateData.userNotes = userNotes || null;
         if (typeof printFigure === 'boolean') updateData.printFigure = printFigure;
+        /**
+         * 【2027-01-02 题图整理】
+         *  - figureImage 传 null ⇒ 删除整理图并回到"橙框坐标现裁"（同时清空来源）；
+         *  - 传字符串 ⇒ 必须是合法的小图 data URL（PNG/JPEG/WebP，≤ 上限），否则 400 不静默吞；
+         *  - 同时接受 figureAlign（left/center/right；null/非法视为 left），用于深挖纸/模仿纸打印对齐。
+         */
+        if (figureImage === null) {
+            updateData.figureImage = null;
+            updateData.figureImageSource = null;
+        } else if (figureImage !== undefined) {
+            if (!isValidFigureImageDataUrl(figureImage)) {
+                return badRequest("配图格式不正确或文件过大（仅支持 PNG/JPEG/WebP，约 1.6MB 以内）");
+            }
+            updateData.figureImage = figureImage;
+            if (figureImageSource === null) updateData.figureImageSource = null;
+            else updateData.figureImageSource = normalizeFigureImageSource(figureImageSource) ?? 'upload';
+        } else if (figureImageSource !== undefined) {
+            updateData.figureImageSource = normalizeFigureImageSource(figureImageSource);
+        }
+        if (figureAlign !== undefined) {
+            updateData.figureAlign = figureAlign === null ? null : normalizeFigureAlign(figureAlign);
+        }
 
         /**
          * ⚠️⚠️【2026-10-16 **停止接受**】`reviewOutcomes` 不再允许由调用方写入。

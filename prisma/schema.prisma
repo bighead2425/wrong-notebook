@@ -165,6 +165,14 @@ model ErrorItem {
   /// NULL 或 true = 印（默认，老数据保持原行为）；false = 不印。没橙框的题本来就没有题图。
   printFigure Boolean?
 
+  /// 【2027-01-02 题图整理】整理后的题图（PNG/JPEG/WebP data URL，长边 ≤1600、约 ≤1.5MB）。
+  /// 有值则网页/打印/动画优先用它；NULL = 回退到按 cropRegions 橙框从原图现裁。
+  figureImage String?
+  /// 整理来源：ai（AI 去手写重绘）/ erase（橡皮擦）/ upload（手动上传）；NULL = 没有整理图
+  figureImageSource String?
+  /// 打印对齐：left / center / right；NULL = left。用于深挖纸与模仿纸的题图（复练/积累纸固定居左）
+  figureAlign String?
+
   // New: many-to-many relation with KnowledgeTag
   tags KnowledgeTag[]
 

@@ -595,6 +595,41 @@ describe('/api/error-items', () => {
             const secondCall = mocks.mockPrismaErrorItem.update.mock.calls.at(-1)?.[0];
             expect(secondCall?.data).not.toHaveProperty('printFigure');
         });
+
+        it('题图整理：figureImage 合法时保存并带来源；非法 400；传 null 清空并回到坐标裁图；对齐归一化', async () => {
+            const existingItem = { id: 'error-item-1', userId: 'user-123' };
+            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(existingItem);
+            mocks.mockPrismaErrorItem.update.mockResolvedValue(existingItem);
+            const png = `data:image/png;base64,${'A'.repeat(64)}`;
+            const put = (body: unknown) =>
+                PUT(
+                    new Request('http://localhost/api/error-items/error-item-1', {
+                        method: 'PUT',
+                        body: JSON.stringify(body),
+                        headers: { 'Content-Type': 'application/json' },
+                    }),
+                    { params: Promise.resolve({ id: 'error-item-1' }) },
+                );
+
+            expect((await put({ figureImage: png, figureImageSource: 'ai', figureAlign: 'center' })).status).toBe(200);
+            expect(mocks.mockPrismaErrorItem.update.mock.calls.at(-1)?.[0]?.data).toMatchObject({
+                figureImage: png,
+                figureImageSource: 'ai',
+                figureAlign: 'center',
+            });
+
+            expect((await put({ figureImage: 'not-an-image' })).status).toBe(400);
+            expect((await put({ figureImage: 'data:image/svg+xml;base64,PHN2Zz4=' })).status).toBe(400);
+
+            expect((await put({ figureImage: null })).status).toBe(200);
+            expect(mocks.mockPrismaErrorItem.update.mock.calls.at(-1)?.[0]?.data).toMatchObject({
+                figureImage: null,
+                figureImageSource: null,
+            });
+
+            expect((await put({ figureAlign: 'weird' })).status).toBe(200);
+            expect(mocks.mockPrismaErrorItem.update.mock.calls.at(-1)?.[0]?.data?.figureAlign).toBe('left');
+        });
     });
 
     /* ==========================================================================
