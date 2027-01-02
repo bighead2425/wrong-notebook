@@ -101,9 +101,9 @@ export function DetailNavBall({
         return subscribeNavBallSettings(sync);
     }, []);
 
-    // 菜单打开时锁背景滚动 + Esc 关闭
+    // 菜单打开时锁背景滚动 + Esc 关闭（圆球被设置关掉时也要解除锁定）
     useEffect(() => {
-        if (!open) return;
+        if (!open || !settings.enabled) return;
         const handleKey = (event: KeyboardEvent) => {
             if (event.key === "Escape") setOpen(false);
         };
@@ -114,7 +114,7 @@ export function DetailNavBall({
             document.body.style.overflow = previousOverflow;
             document.removeEventListener("keydown", handleKey);
         };
-    }, [open]);
+    }, [open, settings.enabled]);
 
     const collapsibleIds = useMemo(
         () => sections.filter((id) => DETAIL_SECTION_META[id].collapsible),
